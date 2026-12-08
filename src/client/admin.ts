@@ -6,7 +6,7 @@ const isPriced = (q: DeliveryQuote | null | undefined): q is DeliveryQuoteOk => 
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-let data: AdminBookingsResponse = { bookings: [], businessName: '', bankDetails: '', totals: { tables: 0, chairs: 0 }, blocks: [], warnings: [] };
+let data: AdminBookingsResponse = { bookings: [], businessName: '', bankDetails: '', totals: { tables: 0, chairs: 0 }, blocks: [], peaks: [], warnings: [] };
 let tab = 'pending';
 const TABS: [key: string, label: string, filter: (b: AdminBooking) => boolean][] = [
   ['pending', 'Requests', (b) => b.status === 'pending'],
@@ -158,43 +158,64 @@ function card(b: AdminBooking): string {
 const pretty = (d: string) =>
   new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-function renderBlocks(): void {
+const rangeLabel = (r: { start: string; end: string }) => (r.start === r.end ? pretty(r.start) : `${pretty(r.start)} – ${pretty(r.end)}`);
+
+function renderRanges(): void {
   $('warnings').innerHTML = data.warnings.map((w) => `<div class="note bad">⚠️ ${esc(w)} Fix it in your settings (Railway → Variables).</div>`).join('');
+
   $('blocks-summary').textContent = `Blocked dates (${data.blocks.length})`;
   $('blocks-list').innerHTML = data.blocks.length
-    ? data.blocks.map((b) => `<div class="block-row" data-block="${esc(b.id)}">
-        <span><strong>${esc(b.start === b.end ? pretty(b.start) : `${pretty(b.start)} – ${pretty(b.end)}`)}</strong>${b.note ? ` · ${esc(b.note)}` : ''}</span>
-        <button class="btn btn-bad" data-unblock="${esc(b.id)}">Unblock</button>
+    ? data.blocks.map((b) => `<div class="block-row">
+        <span><strong>${esc(rangeLabel(b))}</strong>${b.note ? ` · ${esc(b.note)}` : ''}</span>
+        <button class="btn btn-bad" data-remove="blocks" data-id="${esc(b.id)}">Unblock</button>
       </div>`).join('')
     : '<p class="meta">No dates blocked.</p>';
+
+  $('peaks-summary').textContent = `Peak dates (${data.peaks.length})`;
+  $('peaks-list').innerHTML = data.peaks.length
+    ? data.peaks.map((p) => `<div class="block-row">
+        <span><strong>${esc(rangeLabel(p))}</strong> · +${p.percent}%${p.note ? ` · ${esc(p.note)}` : ''}</span>
+        <button class="btn btn-bad" data-remove="peaks" data-id="${esc(p.id)}">Remove</button>
+      </div>`).join('')
+    : '<p class="meta">No peak dates. Normal prices every day.</p>';
 }
 
-$('block-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const start = $<HTMLInputElement>('block-start').value;
-  const end = $<HTMLInputElement>('block-end').value || start;
-  const res = await fetch('/admin/api/blocks', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ start, end, note: $<HTMLInputElement>('block-note').value }),
+// Both forms (blocked dates, peak dates) post their fields to /admin/api/<kind>
+for (const form of document.querySelectorAll<HTMLFormElement>('form.range-form')) {
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fields = Object.fromEntries(new FormData(form)) as Record<string, string>;
+    const body: Record<string, unknown> = { ...fields, end: fields.end || fields.start };
+    if (fields.percent !== undefined) body.percent = Number(fields.percent);
+    const res = await fetch('/admin/api/' + form.dataset.kind, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const json: { error?: string } = await res.json().catch(() => ({}));
+    if (!res.ok) { alert(json.error || 'Could not save those dates'); return; }
+    form.reset();
+    await load();
   });
-  const json: { error?: string } = await res.json().catch(() => ({}));
-  if (!res.ok) { alert(json.error || 'Could not block those dates'); return; }
-  ($('block-form') as HTMLFormElement).reset();
-  await load();
-});
+}
 
-$('blocks-list').addEventListener('click', async (e) => {
-  const id = (e.target as HTMLElement).closest<HTMLElement>('[data-unblock]')?.dataset.unblock;
-  const block = id && data.blocks.find((b) => b.id === id);
-  if (!block) return;
-  if (!confirm(`Unblock ${block.start === block.end ? pretty(block.start) : `${pretty(block.start)} – ${pretty(block.end)}`}? Customers will be able to book those dates again.`)) return;
-  const res = await fetch('/admin/api/blocks/' + id, { method: 'DELETE' });
-  if (!res.ok) { alert('Unblock failed'); return; }
-  await load();
-});
+for (const listId of ['blocks-list', 'peaks-list']) {
+  $(listId).addEventListener('click', async (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-remove]');
+    if (!btn) return;
+    const kind = btn.dataset.remove as 'blocks' | 'peaks';
+    const item = data[kind].find((x) => x.id === btn.dataset.id);
+    if (!item) return;
+    const question = kind === 'blocks'
+      ? `Unblock ${rangeLabel(item)}? Customers will be able to book those dates again.`
+      : `Remove peak pricing for ${rangeLabel(item)}? New requests will be charged normal prices.`;
+    if (!confirm(question)) return;
+    const res = await fetch(`/admin/api/${kind}/${item.id}`, { method: 'DELETE' });
+    if (!res.ok) { alert('That didn\'t work, please try again'); return; }
+    await load();
+  });
+}
 
 function render(): void {
-  renderBlocks();
+  renderRanges();
   $('tabs').innerHTML = TABS.map(([k, label, f]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${label} (${data.bookings.filter(f).length})</button>`).join('');
   const f = (TABS.find((t) => t[0] === tab) ?? TABS[0])[2];
   const list = data.bookings.filter(f);

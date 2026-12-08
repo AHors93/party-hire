@@ -201,12 +201,13 @@ test('owner blocks out dates taken elsewhere, and customers see them as fully bo
   const admin = await ctx.newPage();
   await admin.goto('/admin');
   await admin.getByText('Blocked dates (0)').click();
-  await admin.getByLabel('From').fill(d);
-  await admin.getByLabel('To').fill(d);
-  await admin.getByLabel('Note').fill('Facebook booking');
-  await admin.getByRole('button', { name: 'Block dates' }).click();
+  const box = admin.locator('#blocks-card');
+  await box.getByLabel('From').fill(d);
+  await box.getByLabel('To').fill(d);
+  await box.getByLabel('Note').fill('Facebook booking');
+  await box.getByRole('button', { name: 'Block dates' }).click();
   await expect(admin.getByText('Blocked dates (1)')).toBeVisible();
-  await expect(admin.locator('.block-row')).toContainText('Facebook booking');
+  await expect(box.locator('.block-row')).toContainText('Facebook booking');
 
   await page.reload();
   const blocked = page.locator(`#cal button[data-d="${d}"]`);
@@ -218,6 +219,50 @@ test('owner blocks out dates taken elsewhere, and customers see them as fully bo
   await expect(admin.getByText('Blocked dates (0)')).toBeVisible();
   await page.reload();
   await expect(page.locator(`#cal button[data-d="${d}"]`)).toBeEnabled();
+  await ctx.close();
+});
+
+test('owner adds peak pricing, and customers see the higher price on those days', async ({ browser, page }) => {
+  await page.goto('/#book');
+  const d = (await page.locator('#cal button.day:not([disabled])').first().getAttribute('data-d'))!;
+
+  const ctx = await browser.newContext({ httpCredentials: ADMIN });
+  const admin = await ctx.newPage();
+  await admin.goto('/admin');
+  await admin.getByText('Peak dates (0)').click();
+  const box = admin.locator('#peaks-card');
+  await box.getByLabel('From').fill(d);
+  await box.getByLabel('To').fill(d);
+  await box.getByLabel('Extra').fill('50');
+  await box.getByLabel('Peak note').fill("New Year's Eve");
+  await box.getByRole('button', { name: 'Add peak dates' }).click();
+  await expect(admin.getByText('Peak dates (1)')).toBeVisible();
+  await expect(box.locator('.block-row')).toContainText("+50% · New Year's Eve");
+
+  // TABLE_PRICE is £8 in the tests: 2 tables on a +50% day = £24, plus £1.50 booking fee
+  await page.reload();
+  const day = page.locator(`#cal button[data-d="${d}"]`);
+  await expect(day).toHaveClass(/\bpeak\b/);
+  await expect(day).toHaveAttribute('title', /peak date \(\+50%\)/);
+  await expect(page.locator('#peak-legend')).toBeVisible();
+  await day.click();
+  await page.getByRole('button', { name: 'More tables' }).click();
+  await page.getByRole('button', { name: 'More tables' }).click();
+  const quote = page.locator('#summary');
+  await expect(quote).toContainText('2 tables × 1 day');
+  await expect(quote).toContainText('£24.00');
+  await expect(quote).toContainText('Includes peak-date pricing (+50%) on this day');
+  await expect(quote.locator('tr.total')).toContainText('£25.50');
+
+  // the server charges exactly what the page showed
+  const r = await page.request.post('/api/quote', { data: { start: d, end: d, tables: 2, chairs: 0 } });
+  expect((await r.json()).hireTotal).toBe(24);
+
+  admin.once('dialog', (dlg) => void dlg.accept());
+  await box.getByRole('button', { name: 'Remove' }).click();
+  await expect(admin.getByText('Peak dates (0)')).toBeVisible();
+  await page.reload();
+  await expect(page.locator(`#cal button[data-d="${d}"]`)).not.toHaveClass(/\bpeak\b/);
   await ctx.close();
 });
 

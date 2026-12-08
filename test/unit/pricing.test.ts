@@ -10,7 +10,7 @@ const delivery = {
 
 test('hire is priced per item, per day', () => {
   const q = hireQuote({ tables: 2, chairs: 10, start: '2026-12-05', end: '2026-12-06' }, prices);
-  assert.deepEqual(q, { days: 2, tablesCost: 30, chairsCost: 30, hireTotal: 60, deposit: 6 });
+  assert.deepEqual(q, { days: 2, peakDays: 0, peakExtra: 0, tablesCost: 30, chairsCost: 30, hireTotal: 60, deposit: 6 });
 });
 
 test('a one-day hire counts as 1 day', () => {
@@ -56,4 +56,24 @@ test('beyond the max delivery distance is flagged out of area (0 = no limit)', (
 test('round2 rounds to pennies', () => {
   assert.equal(round2(3.81864), 3.82);
   assert.equal(round2(10), 10);
+});
+
+test('peak dates add their percentage to that day only', () => {
+  // 2-day hire, the second day is +50%: tables 2 × £7.50 × 2.5 day-units = £37.50, chairs 10 × £1.50 × 2.5 = £37.50
+  const peak = (d: string) => (d === '2026-12-24' ? 50 : 0);
+  const q = hireQuote({ tables: 2, chairs: 10, start: '2026-12-23', end: '2026-12-24' }, prices, peak);
+  assert.equal(q.days, 2);
+  assert.equal(q.peakDays, 1);
+  assert.equal(q.tablesCost, 37.5);
+  assert.equal(q.chairsCost, 37.5);
+  assert.equal(q.hireTotal, 75);
+  assert.equal(q.peakExtra, 15); // (2 × 7.50 + 10 × 1.50) × 50%
+  assert.equal(q.deposit, 7.5); // 10% of the peak-priced hire
+});
+
+test('no peak dates means normal prices', () => {
+  const q = hireQuote({ tables: 1, chairs: 0, start: '2026-12-05', end: '2026-12-05' }, prices);
+  assert.equal(q.peakDays, 0);
+  assert.equal(q.peakExtra, 0);
+  assert.equal(q.hireTotal, 7.5);
 });

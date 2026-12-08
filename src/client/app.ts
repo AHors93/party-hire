@@ -1,5 +1,6 @@
 import type {
   AvailabilityResponse,
+  DayAvailability,
   CreateBookingResponse,
   DeliveryQuote,
   DeliveryQuoteOk,
@@ -27,7 +28,7 @@ type Qty = 'tables' | 'chairs';
 
 interface State {
   cfg: PublicConfig;
-  avail: Record<string, Stock>;
+  avail: Record<string, DayAvailability>;
   view: Date;
   start: string | null;
   end: string | null;
@@ -62,7 +63,8 @@ async function loadAvailability(from: string, to: string): Promise<void> {
   const { days } = await api<AvailabilityResponse>(`/api/availability?from=${from}&to=${to}`);
   Object.assign(state.avail, days);
 }
-const availFor = (d: string): Stock => state.avail[d] || { tables: state.cfg.totalTables, chairs: state.cfg.totalChairs };
+const availFor = (d: string): DayAvailability => state.avail[d] || { tables: state.cfg.totalTables, chairs: state.cfg.totalChairs };
+const peakOn = (d: string): number => availFor(d).peak || 0;
 const isFull = (d: string) => { const a = availFor(d); return a.tables === 0 && a.chairs === 0; };
 
 function rangeRemaining(): Stock {
@@ -102,10 +104,13 @@ async function renderCalendar(): Promise<void> {
     const cls = ['day'];
     if (past) cls.push('past');
     if (limited) cls.push('limited');
+    const peak = !past && !full ? peakOn(d) : 0;
+    if (peak) cls.push('peak');
     if (state.start && end && d >= state.start && d <= end) cls.push(d === state.start || d === end ? 'sel' : 'in-range');
-    const title = full ? 'Fully booked' : past ? '' : `${a.tables} tables, ${a.chairs} chairs free`;
+    const title = full ? 'Fully booked' : past ? '' : `${a.tables} tables, ${a.chairs} chairs free${peak ? ` · peak date (+${peak}%)` : ''}`;
     cal.insertAdjacentHTML('beforeend', `<button class="${cls.join(' ')}" data-d="${d}" ${past || full ? 'disabled' : ''} title="${title}">${day}</button>`);
   }
+  $('peak-legend').hidden = !cal.querySelector('.day.peak');
   renderChosen();
 }
 
@@ -167,18 +172,32 @@ function renderDeliveryNote(): void {
   if (state.quoting) { el.innerHTML = '<div class="note">Working out distance…</div>'; return; }
   if (!q) { el.innerHTML = '<p class="hint">Enter your postcode for a delivery estimate.</p>'; return; }
   if (!isPriced(q)) { el.innerHTML = `<div class="note ${q.badPostcode ? 'bad' : 'warn'}">${esc(q.error)}</div>`; return; }
-  if (q.outOfArea) { el.innerHTML = `<div class="note warn">${esc(q.postcode)} is about ${Math.round(q.oneWayMiles)} miles away – outside our usual area. Send the request anyway and we'll let you know if we can do it.</div>`; return; }
+  if (q.outOfArea) { el.innerHTML = `<div class="note warn">${esc(q.postcode)} is about ${Math.round(q.oneWayMiles)} miles away, further than we usually deliver. We may still be able to, but it costs extra: send the request and we'll quote you.</div>`; return; }
   el.innerHTML = `<div class="note ok">${esc(q.postcode)}${q.area ? ' (' + esc(q.area) + ')' : ''} · about ${q.oneWayMiles.toFixed(1)} miles away. Delivery &amp; collection: <strong>${q.fee === 0 ? 'FREE' : money(q.fee)}</strong></div>`;
 }
 
 // ---------- summary ----------
 function update(): void {
   const rows: [string, string][] = [];
-  let hire = 0, days = 0;
+  let hire = 0, days = 0, peakDays = 0;
   if (state.start) {
-    days = dayCount(state.start, state.end || state.start);
-    if (state.tables) { const c = state.tables * state.cfg.tablePrice * days; hire += c; rows.push([`${state.tables} table${state.tables > 1 ? 's' : ''} × ${days} day${days > 1 ? 's' : ''}`, money(c)]); }
-    if (state.chairs) { const c = state.chairs * state.cfg.chairPrice * days; hire += c; rows.push([`${state.chairs} chair${state.chairs > 1 ? 's' : ''} × ${days} day${days > 1 ? 's' : ''}`, money(c)]); }
+    const end = state.end || state.start;
+    days = dayCount(state.start, end);
+    // Price multiplier summed over the days: a +50% peak day counts as 1.5 days (same sum as the server)
+    let dayUnits = 0;
+    const peaks = new Set<number>();
+    for (let d = state.start; d <= end; d = addDays(d, 1)) {
+      const p = peakOn(d);
+      dayUnits += 1 + p / 100;
+      if (p) { peakDays++; peaks.add(p); }
+    }
+    const dayLabel = `${days} day${days > 1 ? 's' : ''}`;
+    if (state.tables) { const c = state.tables * state.cfg.tablePrice * dayUnits; hire += c; rows.push([`${state.tables} table${state.tables > 1 ? 's' : ''} × ${dayLabel}`, money(c)]); }
+    if (state.chairs) { const c = state.chairs * state.cfg.chairPrice * dayUnits; hire += c; rows.push([`${state.chairs} chair${state.chairs > 1 ? 's' : ''} × ${dayLabel}`, money(c)]); }
+    if (peakDays && hire) {
+      const pct = peaks.size === 1 ? ` (+${[...peaks][0]}%)` : '';
+      rows.push([`<span class="peak-note">Includes peak-date pricing${pct} on ${peakDays === days ? (days === 1 ? 'this day' : 'these days') : `${peakDays} of the days`}</span>`, '']);
+    }
   }
   let total = hire;
   const q = state.deliveryQuote;
@@ -255,7 +274,6 @@ function showErrors(list: string[]): void {
 async function init(): Promise<void> {
   state.cfg = await api<PublicConfig>('/api/config');
   const c = state.cfg;
-  document.title = `${c.businessName} – Book`;
   // Landing-page text that depends on your settings
   const fill = (sel: string, text: string) => document.querySelectorAll(sel).forEach((el) => { el.textContent = text; });
   const showIf = (sel: string, show: boolean) => document.querySelectorAll<HTMLElement>(sel).forEach((el) => { el.hidden = !show; });

@@ -59,6 +59,16 @@ To restore a backup, upload it to the volume as `bookings.json` (or ask for help
 
 Admin: `https://your-url/admin`. Any username works; the password is `ADMIN_PASSWORD`.
 
+## Getting found on Google
+
+Set `SERVICE_AREA` (e.g. `Didsbury & South Manchester`) and `AREAS_COVERED` (a comma-separated list of places you deliver to). The homepage title, description, a "Which areas do you cover?" answer and the business details Google reads are filled in from these on the server. `robots.txt` and `sitemap.xml` are generated too, and booking pages and admin are kept out of Google.
+
+Then: create a free **Google Business Profile** (as a service-area business, so your address stays hidden) and add the site in **Google Search Console**.
+
+## Peak dates and blocked dates
+
+In admin, **Peak dates** add a % to hire prices on busy days (e.g. +50% for New Year's Eve); the calendar marks them with £. **Blocked dates** show as fully booked, for when you're booked up elsewhere. Both only affect new requests.
+
 ## Booking alerts (Telegram, free)
 
 Each new request sends you a Telegram message with the customer's name, phone, dates, items and total, plus a link to the admin page.

@@ -26,6 +26,9 @@ const config = {
   port: num(process.env.PORT, 3000),
   businessName: process.env.BUSINESS_NAME || 'Party Table & Chair Hire',
   contactPhone: process.env.CONTACT_PHONE || '',
+  // Where you are and who you deliver to, for Google, e.g. SERVICE_AREA="Didsbury & South Manchester"
+  serviceArea: (process.env.SERVICE_AREA || '').trim(),
+  areasCovered: (process.env.AREAS_COVERED || '').split(',').map((a) => a.trim()).filter(Boolean),
   publicUrl: publicUrl(process.env.PUBLIC_URL),
 
   // Prices (per item, per day)

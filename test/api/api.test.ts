@@ -20,6 +20,10 @@ Object.assign(process.env, {
   BOOKING_FEE: '1.5',
   DEPOSIT_PERCENT: '10',
   HOME_POSTCODE: '', // keep tests offline: no postcode lookups
+  SERVICE_AREA: 'Didsbury & South Manchester',
+  AREAS_COVERED: 'Didsbury, Chorlton, Stockport',
+  BUSINESS_NAME: 'Test Hire',
+  CONTACT_PHONE: '07000 111222',
   TELEGRAM_BOT_TOKEN: 'test-token',
   TELEGRAM_CHAT_ID: '4242',
 });
@@ -402,4 +406,82 @@ test('admin page warns about bank details that look wrong', async () => {
   const list = (await (await admin('GET', '/admin/api/bookings')).json()) as { warnings: string[] };
   assert.ok(list.warnings.some((w) => /sort code/.test(w)));
   assert.ok(list.warnings.some((w) => /account number/.test(w)));
+});
+
+// ---------- Peak dates ----------
+
+test('peak dates need the admin password, and bad values are rejected', async () => {
+  assert.equal((await call('POST', '/admin/api/peaks', { start: daysFromNow(100), percent: 50 })).status, 401);
+  assert.equal((await call('DELETE', '/admin/api/peaks/abc')).status, 401);
+  for (const percent of [0, -10, 2.5, 301, 'lots']) {
+    const r = await admin('POST', '/admin/api/peaks', { start: daysFromNow(100), percent });
+    assert.equal(r.status, 400, `percent ${percent}`);
+  }
+});
+
+test('peak dates raise the price of new bookings on those days only', async () => {
+  const [d99, d100, d101] = [99, 100, 101].map(daysFromNow);
+  const r = await admin('POST', '/admin/api/peaks', { start: d100, end: d100, percent: 50, note: "New Year's Eve" });
+  assert.equal(r.status, 200);
+  const { peak } = (await r.json()) as { peak: { id: string; percent: number } };
+  assert.equal(peak.percent, 50);
+
+  // the calendar knows which days are peak
+  const avail = (await (await call('GET', `/api/availability?from=${d99}&to=${d101}`)).json()) as { days: Record<string, { peak?: number }> };
+  assert.equal(avail.days[d99].peak, undefined);
+  assert.equal(avail.days[d100].peak, 50);
+  assert.equal(avail.days[d101].peak, undefined);
+
+  // 3 days, 2 tables + 10 chairs (£30/day), middle day +50%: £30 + £45 + £30 = £105
+  const q = (await (await call('POST', '/api/quote', { start: d99, end: d101, tables: 2, chairs: 10 })).json()) as { hireTotal: number; peakDays: number; peakExtra: number };
+  assert.deepEqual([q.hireTotal, q.peakDays, q.peakExtra], [105, 1, 15]);
+
+  const b = await call('POST', '/api/bookings', bookingBody({ start: d99, end: d101 }));
+  assert.equal(b.status, 200);
+  const { id } = (await b.json()) as { id: string };
+  const saved = (await (await call('GET', `/api/bookings/${id}`)).json()) as { booking: { hireTotal: number; total: number; deposit: number } };
+  assert.equal(saved.booking.hireTotal, 105);
+  assert.equal(saved.booking.total, 106.5); // + £1.50 booking fee
+  assert.equal(saved.booking.deposit, 10.5);
+
+  // the admin page lists it; removing it puts prices back, but the existing booking keeps its price
+  const list = (await (await admin('GET', '/admin/api/bookings')).json()) as { peaks: { id: string }[] };
+  assert.ok(list.peaks.some((p) => p.id === peak.id));
+  assert.equal((await admin('DELETE', `/admin/api/peaks/${peak.id}`)).status, 200);
+  assert.equal((await admin('DELETE', `/admin/api/peaks/${peak.id}`)).status, 404);
+  const q2 = (await (await call('POST', '/api/quote', { start: d99, end: d101, tables: 2, chairs: 10 })).json()) as { hireTotal: number };
+  assert.equal(q2.hireTotal, 90);
+  const still = (await (await call('GET', `/api/bookings/${id}`)).json()) as { booking: { hireTotal: number } };
+  assert.equal(still.booking.hireTotal, 105);
+});
+
+// ---------- What Google sees ----------
+
+test('homepage has the business name and area in the page itself', async () => {
+  const r = await call('GET', '/');
+  assert.equal(r.status, 200);
+  const html = await r.text();
+  assert.match(html, /<title>Test Hire \| Table &amp; Chair Hire in Didsbury &amp; South Manchester<\/title>/);
+  assert.match(html, /<meta name="description" content="Party table and chair hire in Didsbury &amp; South Manchester\. Tables from £7\.50/);
+  assert.match(html, /Party table &amp; chair hire in Didsbury &amp; South Manchester<\/p>/);
+  assert.match(html, /Which areas do you cover\?/);
+  assert.match(html, /deliver to Didsbury, Chorlton, Stockport/);
+  assert.match(html, /<span data-biz>Test Hire<\/span>/);
+  assert.doesNotMatch(html, /<!--(SEO_HEAD|AREA_)/);
+
+  const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)![1]);
+  assert.equal(ld['@type'], 'LocalBusiness');
+  assert.equal(ld.name, 'Test Hire');
+  assert.equal(ld.telephone, '07000 111222');
+  assert.deepEqual(ld.areaServed.map((p: { name: string }) => p.name), ['Didsbury', 'Chorlton', 'Stockport']);
+  assert.ok(!JSON.stringify(ld).includes('SECRET BANK'));
+});
+
+test('robots.txt and sitemap.xml point Google at the homepage and away from private pages', async () => {
+  const robots = await (await call('GET', '/robots.txt')).text();
+  for (const line of ['Disallow: /admin', 'Disallow: /b/', 'Disallow: /api/']) assert.ok(robots.includes(line), line);
+  assert.match(robots, /Sitemap: http:\/\/127\.0\.0\.1:\d+\/sitemap\.xml/);
+  const sitemap = await call('GET', '/sitemap.xml');
+  assert.match(sitemap.headers.get('content-type')!, /xml/);
+  assert.match(await sitemap.text(), /<loc>http:\/\/127\.0\.0\.1:\d+\/<\/loc>/);
 });

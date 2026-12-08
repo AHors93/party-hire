@@ -51,6 +51,10 @@ header.hero { padding: 28px 0 8px; }
 .day.limited::after { content: ""; position: absolute; bottom: 6px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--warn); }
 .day.sel.limited::after { background: #fff; }
 .legend { display: flex; gap: 14px; font-size: 13px; color: var(--muted); margin-top: 10px; flex-wrap: wrap; }
+.day.peak::before { content: "£"; position: absolute; top: calc(50% - 14px); left: calc(50% + 8px); font-size: 10px; font-weight: 700; color: var(--brand); }
+.day.sel.peak::before { color: #fff; }
+.legend .peak-mark { color: var(--brand); margin-right: 5px; }
+.peak-note { font-size: 13px; color: var(--muted); }
 .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); margin-right: 5px; }
 .chosen { margin-top: 12px; font-weight: 600; }
 

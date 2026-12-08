@@ -36,9 +36,10 @@
     .blocks .meta { margin: 8px 0 12px; }
     .block-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
     .block-row .btn { padding: 6px 12px; font-size: 14px; }
-    #block-form { margin-top: 12px; }
-    #block-form input[type=date] { width: 150px; }
-    #block-form #block-note { width: 240px; max-width: 100%; }
+    .range-form { margin-top: 12px; }
+    .range-form input[type=date] { width: 150px; }
+    .range-form input[type=number] { width: 80px; }
+    .range-form .note-input { width: 240px; max-width: 100%; }
   </style>
 </head>
 <body>
@@ -59,11 +60,23 @@
       <summary id="blocks-summary">Blocked dates</summary>
       <p class="meta">Days you can't take any more bookings, e.g. when you're booked up through Facebook. Customers see them as fully booked.</p>
       <div id="blocks-list"></div>
-      <form id="block-form" class="inline">
-        <label>From <input type="date" id="block-start" required /></label>
-        <label>To <input type="date" id="block-end" /></label>
-        <input id="block-note" maxlength="200" placeholder="Note, e.g. Facebook – Sarah" aria-label="Note" />
+      <form id="block-form" class="inline range-form" data-kind="blocks">
+        <label>From <input type="date" name="start" required /></label>
+        <label>To <input type="date" name="end" /></label>
+        <input class="note-input" name="note" maxlength="200" placeholder="Note, e.g. Facebook – Sarah" aria-label="Note" />
         <button class="btn btn-ok" type="submit">Block dates</button>
+      </form>
+    </details>
+    <details class="card blocks" id="peaks-card">
+      <summary id="peaks-summary">Peak dates</summary>
+      <p class="meta">Busy dates where you charge more, e.g. Christmas and New Year's Eve. Tables and chairs cost this much extra on those days. Only new requests are affected; bookings you already have keep their price.</p>
+      <div id="peaks-list"></div>
+      <form id="peak-form" class="inline range-form" data-kind="peaks">
+        <label>From <input type="date" name="start" required /></label>
+        <label>To <input type="date" name="end" /></label>
+        <label>Extra <input type="number" name="percent" min="1" max="300" step="1" value="50" required /> %</label>
+        <input class="note-input" name="note" maxlength="200" placeholder="Note, e.g. New Year's Eve" aria-label="Peak note" />
+        <button class="btn btn-ok" type="submit">Add peak dates</button>
       </form>
     </details>
     <div id="list"></div>

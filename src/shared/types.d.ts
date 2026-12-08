@@ -82,12 +82,18 @@ export interface PublicConfig {
   today: string;
 }
 
+export interface DayAvailability extends Stock {
+  peak?: number; // % extra on this day's hire price, if it's a peak date
+}
+
 export interface AvailabilityResponse {
-  days: Record<string, Stock>;
+  days: Record<string, DayAvailability>;
 }
 
 export interface HireQuote {
   days: number;
+  peakDays: number; // how many of the days are peak dates
+  peakExtra: number; // £ added by peak pricing (already included in the costs)
   tablesCost: number;
   chairsCost: number;
   hireTotal: number;
@@ -153,12 +159,23 @@ export interface BlockedDates {
   createdAt: string;
 }
 
+// Busy dates (e.g. Christmas) where hire prices go up by `percent`
+export interface PeakDates {
+  id: string;
+  start: string;
+  end: string;
+  percent: number;
+  note: string;
+  createdAt: string;
+}
+
 export interface AdminBookingsResponse {
   bookings: AdminBooking[];
   businessName: string;
   bankDetails: string;
   totals: Stock;
   blocks: BlockedDates[];
+  peaks: PeakDates[];
   warnings: string[]; // settings problems to fix, e.g. a bad sort code
 }
 

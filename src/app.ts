@@ -4,8 +4,10 @@ import crypto from 'crypto';
 import express, { type Request, type RequestHandler } from 'express';
 import cfg from './lib/config';
 import Store from './lib/store';
-import BlockStore from './lib/blocks';
+import RangeStore from './lib/ranges';
 import { bankDetailsProblems } from './lib/bank';
+import { renderHome, robotsTxt, sitemapXml } from './lib/seo';
+import fs from 'fs';
 import { isValidDate, todayUK, addDays, dayCount, eachDay, prettyRange } from './lib/dates';
 import { lookupPostcode, drivingMiles, type Place } from './lib/distance';
 import { hireQuote, deliveryQuote, round2 } from './lib/pricing';
@@ -17,6 +19,8 @@ import type {
   AvailabilityResponse,
   Booking,
   BlockedDates,
+  DayAvailability,
+  PeakDates,
   BookingStatus,
   CreateBookingResponse,
   DeliveryQuote,
@@ -33,7 +37,11 @@ import type {
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 const store = new Store(cfg.dataFile);
-const blocks = new BlockStore(BlockStore.fileFor(cfg.dataFile));
+const blocks = new RangeStore<BlockedDates>(RangeStore.fileFor(cfg.dataFile, 'blocked-dates')); // keep this file name: live data
+const peaks = new RangeStore<PeakDates>(RangeStore.fileFor(cfg.dataFile, 'peak-dates'));
+const isBlocked = (day: string): boolean => blocks.on(day).length > 0;
+// % extra on a peak date (the highest, if two ranges overlap)
+const peakPercent = (day: string): number => Math.max(0, ...peaks.on(day).map((p) => p.percent));
 export const app = express();
 app.set('trust proxy', cfg.trustProxy);
 app.use(express.json({ limit: '20kb' }));
@@ -66,7 +74,7 @@ function usageByDay(from: string, to: string, excludeId?: string): Record<string
 
 // Stock you have on a day: nothing on days you've blocked out
 function capacityOn(day: string): Stock {
-  return blocks.isBlocked(day) ? { tables: 0, chairs: 0 } : { tables: cfg.totalTables, chairs: cfg.totalChairs };
+  return isBlocked(day) ? { tables: 0, chairs: 0 } : { tables: cfg.totalTables, chairs: cfg.totalChairs };
 }
 
 function remainingForRange(start: string, end: string, excludeId?: string): Stock {
@@ -227,7 +235,10 @@ app.get('/api/availability', (req, res) => {
   for (const d of eachDay(from, to)) {
     const u = usage[d] || { tables: 0, chairs: 0 };
     const cap = capacityOn(d);
-    days[d] = { tables: Math.max(0, cap.tables - u.tables), chairs: Math.max(0, cap.chairs - u.chairs) };
+    const day: DayAvailability = { tables: Math.max(0, cap.tables - u.tables), chairs: Math.max(0, cap.chairs - u.chairs) };
+    const peak = peakPercent(d);
+    if (peak) day.peak = peak;
+    days[d] = day;
   }
   res.json({ days } satisfies AvailabilityResponse);
 });
@@ -237,7 +248,7 @@ app.post('/api/quote', rateLimit(60, 60_000), async (req, res) => {
   const v = validateItems(body);
   const out: QuoteResponse = { errors: v.errors };
   if (!v.errors.length) {
-    Object.assign(out, hireQuote(v, cfg));
+    Object.assign(out, hireQuote(v, cfg, peakPercent));
     out.remaining = remainingForRange(v.start, v.end);
   }
   if (body.delivery && body.postcode) out.delivery = await buildDeliveryQuote(body.postcode);
@@ -270,7 +281,7 @@ app.post('/api/bookings', rateLimit(5, 60 * 60_000), async (req, res) => {
 
   if (!errors.length) {
     const left = remainingForRange(v.start, v.end);
-    if (eachDay(v.start, v.end).some((d) => blocks.isBlocked(d)))
+    if (eachDay(v.start, v.end).some(isBlocked))
       errors.push("Sorry, we're fully booked on some of those dates. Please choose different dates.");
     else if (v.tables > left.tables || v.chairs > left.chairs)
       errors.push(`Sorry, only ${left.tables} tables and ${left.chairs} chairs are free for those dates.`);
@@ -280,7 +291,7 @@ app.post('/api/bookings', rateLimit(5, 60 * 60_000), async (req, res) => {
     return;
   }
 
-  const hire = hireQuote(v, cfg);
+  const hire = hireQuote(v, cfg, peakPercent);
   let dq: DeliveryQuote | null = null;
   if (delivery) {
     dq = await buildDeliveryQuote(postcode);
@@ -386,29 +397,55 @@ app.get('/admin/api/bookings', (req, res) => {
     bankDetails: cfg.bankDetails,
     totals: { tables: cfg.totalTables, chairs: cfg.totalChairs },
     blocks: blocks.all(),
+    peaks: peaks.all(),
     warnings: bankDetailsProblems(cfg.bankDetails),
   };
   res.json(body);
 });
 
+// Start/end dates from an admin form, or an error message
+function dateRange(body: Record<string, unknown>): { start: string; end: string } | { error: string } {
+  const start = body.start;
+  const end = body.end || body.start;
+  if (!isValidDate(start) || !isValidDate(end)) return { error: 'Please choose valid dates.' };
+  if (end < start) return { error: 'The end date is before the start date.' };
+  if (dayCount(start, end) > 366) return { error: 'You can only set up to a year at a time.' };
+  return { start, end };
+}
+
 // Blocked dates: days you can't take bookings (e.g. booked up through Facebook)
 app.post('/admin/api/blocks', (req, res) => {
   const body: Record<string, unknown> = req.body || {};
-  const start = body.start;
-  const end = body.end || body.start;
-  if (!isValidDate(start) || !isValidDate(end)) {
-    res.status(400).json({ error: 'Please choose valid dates.' });
+  const range = dateRange(body);
+  if ('error' in range) {
+    res.status(400).json(range);
     return;
   }
-  if (end < start) {
-    res.status(400).json({ error: 'The end date is before the start date.' });
+  res.json({ block: blocks.add({ ...range, note: str(body.note, 200) }) });
+});
+
+// Peak dates: busy days (e.g. Christmas) where hire prices go up. Only affects new requests.
+app.post('/admin/api/peaks', (req, res) => {
+  const body: Record<string, unknown> = req.body || {};
+  const range = dateRange(body);
+  if ('error' in range) {
+    res.status(400).json(range);
     return;
   }
-  if (dayCount(start, end) > 366) {
-    res.status(400).json({ error: 'You can block at most a year at a time.' });
+  const percent = Number(body.percent);
+  if (!Number.isInteger(percent) || percent < 1 || percent > 300) {
+    res.status(400).json({ error: 'The extra charge should be a whole number between 1 and 300%.' });
     return;
   }
-  res.json({ block: blocks.add(start, end, str(body.note, 200)) satisfies BlockedDates });
+  res.json({ peak: peaks.add({ ...range, percent, note: str(body.note, 200) }) });
+});
+
+app.delete('/admin/api/peaks/:id', (req, res) => {
+  if (!peaks.remove(req.params.id)) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  res.json({ ok: true });
 });
 
 app.delete('/admin/api/blocks/:id', (req, res) => {
@@ -486,7 +523,15 @@ app.delete('/admin/api/bookings/:id', (req, res) => {
 
 // ---------- pages ----------
 app.get('/b/:id', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'status.html')));
-app.use(express.static(PUBLIC_DIR, { index: 'index.html', extensions: ['html'] }));
+// The homepage gets your business name and area filled in on the server, so Google sees them
+const HOME_TEMPLATE = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+app.get(['/', '/index.html'], (req, res) => {
+  res.type('html').send(renderHome(HOME_TEMPLATE, cfg, baseUrl(req)));
+});
+app.get('/robots.txt', (req, res) => res.type('text/plain').send(robotsTxt(baseUrl(req))));
+app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(sitemapXml(baseUrl(req))));
+
+app.use(express.static(PUBLIC_DIR, { index: false, extensions: ['html'] }));
 app.use((req, res) => {
   res.status(404).send('Not found');
 });
