@@ -6,7 +6,7 @@ const isPriced = (q: DeliveryQuote | null | undefined): q is DeliveryQuoteOk => 
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-let data: AdminBookingsResponse = { bookings: [], businessName: '', bankDetails: '', totals: { tables: 0, chairs: 0 } };
+let data: AdminBookingsResponse = { bookings: [], businessName: '', bankDetails: '', totals: { tables: 0, chairs: 0 }, blocks: [], warnings: [] };
 let tab = 'pending';
 const TABS: [key: string, label: string, filter: (b: AdminBooking) => boolean][] = [
   ['pending', 'Requests', (b) => b.status === 'pending'],
@@ -155,7 +155,46 @@ function card(b: AdminBooking): string {
   </section>`;
 }
 
+const pretty = (d: string) =>
+  new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+function renderBlocks(): void {
+  $('warnings').innerHTML = data.warnings.map((w) => `<div class="note bad">⚠️ ${esc(w)} Fix it in your settings (Railway → Variables).</div>`).join('');
+  $('blocks-summary').textContent = `Blocked dates (${data.blocks.length})`;
+  $('blocks-list').innerHTML = data.blocks.length
+    ? data.blocks.map((b) => `<div class="block-row" data-block="${esc(b.id)}">
+        <span><strong>${esc(b.start === b.end ? pretty(b.start) : `${pretty(b.start)} – ${pretty(b.end)}`)}</strong>${b.note ? ` · ${esc(b.note)}` : ''}</span>
+        <button class="btn btn-bad" data-unblock="${esc(b.id)}">Unblock</button>
+      </div>`).join('')
+    : '<p class="meta">No dates blocked.</p>';
+}
+
+$('block-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const start = $<HTMLInputElement>('block-start').value;
+  const end = $<HTMLInputElement>('block-end').value || start;
+  const res = await fetch('/admin/api/blocks', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ start, end, note: $<HTMLInputElement>('block-note').value }),
+  });
+  const json: { error?: string } = await res.json().catch(() => ({}));
+  if (!res.ok) { alert(json.error || 'Could not block those dates'); return; }
+  ($('block-form') as HTMLFormElement).reset();
+  await load();
+});
+
+$('blocks-list').addEventListener('click', async (e) => {
+  const id = (e.target as HTMLElement).closest<HTMLElement>('[data-unblock]')?.dataset.unblock;
+  const block = id && data.blocks.find((b) => b.id === id);
+  if (!block) return;
+  if (!confirm(`Unblock ${block.start === block.end ? pretty(block.start) : `${pretty(block.start)} – ${pretty(block.end)}`}? Customers will be able to book those dates again.`)) return;
+  const res = await fetch('/admin/api/blocks/' + id, { method: 'DELETE' });
+  if (!res.ok) { alert('Unblock failed'); return; }
+  await load();
+});
+
 function render(): void {
+  renderBlocks();
   $('tabs').innerHTML = TABS.map(([k, label, f]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${label} (${data.bookings.filter(f).length})</button>`).join('');
   const f = (TABS.find((t) => t[0] === tab) ?? TABS[0])[2];
   const list = data.bookings.filter(f);

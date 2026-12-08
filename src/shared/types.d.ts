@@ -145,11 +145,21 @@ export interface AdminBooking extends Booking {
   stockLeft: Stock;
 }
 
+export interface BlockedDates {
+  id: string;
+  start: string; // YYYY-MM-DD
+  end: string; // YYYY-MM-DD, inclusive
+  note: string;
+  createdAt: string;
+}
+
 export interface AdminBookingsResponse {
   bookings: AdminBooking[];
   businessName: string;
   bankDetails: string;
   totals: Stock;
+  blocks: BlockedDates[];
+  warnings: string[]; // settings problems to fix, e.g. a bad sort code
 }
 
 export interface AdminPatchBody {

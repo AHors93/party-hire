@@ -192,6 +192,35 @@ test('cancelling the delete dialog keeps the booking', async ({ browser, page })
   await ctx.close();
 });
 
+test('owner blocks out dates taken elsewhere, and customers see them as fully booked', async ({ browser, page }) => {
+  await page.goto('/#book');
+  const day = page.locator('#cal button.day:not([disabled])').first();
+  const d = (await day.getAttribute('data-d'))!;
+
+  const ctx = await browser.newContext({ httpCredentials: ADMIN });
+  const admin = await ctx.newPage();
+  await admin.goto('/admin');
+  await admin.getByText('Blocked dates (0)').click();
+  await admin.getByLabel('From').fill(d);
+  await admin.getByLabel('To').fill(d);
+  await admin.getByLabel('Note').fill('Facebook booking');
+  await admin.getByRole('button', { name: 'Block dates' }).click();
+  await expect(admin.getByText('Blocked dates (1)')).toBeVisible();
+  await expect(admin.locator('.block-row')).toContainText('Facebook booking');
+
+  await page.reload();
+  const blocked = page.locator(`#cal button[data-d="${d}"]`);
+  await expect(blocked).toBeDisabled();
+  await expect(blocked).toHaveAttribute('title', 'Fully booked');
+
+  admin.once('dialog', (dlg) => void dlg.accept());
+  await admin.getByRole('button', { name: 'Unblock' }).click();
+  await expect(admin.getByText('Blocked dates (0)')).toBeVisible();
+  await page.reload();
+  await expect(page.locator(`#cal button[data-d="${d}"]`)).toBeEnabled();
+  await ctx.close();
+});
+
 test('delivery estimate appears in the quote', async ({ page }) => {
   // The real estimate calls postcode/route services; here we fake that answer to test the page itself
   await page.route('**/api/quote', (route) =>

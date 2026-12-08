@@ -31,6 +31,14 @@
     .downloads { display: flex; gap: 8px; flex-wrap: wrap; }
     .downloads .btn { padding: 9px 14px; font-size: 14px; }
     .empty { text-align: center; color: var(--muted); padding: 30px; }
+    #warnings .note { margin: 0 0 12px; }
+    .blocks summary { cursor: pointer; font-weight: 600; }
+    .blocks .meta { margin: 8px 0 12px; }
+    .block-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+    .block-row .btn { padding: 6px 12px; font-size: 14px; }
+    #block-form { margin-top: 12px; }
+    #block-form input[type=date] { width: 150px; }
+    #block-form #block-note { width: 240px; max-width: 100%; }
   </style>
 </head>
 <body>
@@ -46,6 +54,18 @@
       <p id="sub">Loading…</p>
       <div class="tabs" id="tabs"></div>
     </header>
+    <div id="warnings"></div>
+    <details class="card blocks" id="blocks-card">
+      <summary id="blocks-summary">Blocked dates</summary>
+      <p class="meta">Days you can't take any more bookings, e.g. when you're booked up through Facebook. Customers see them as fully booked.</p>
+      <div id="blocks-list"></div>
+      <form id="block-form" class="inline">
+        <label>From <input type="date" id="block-start" required /></label>
+        <label>To <input type="date" id="block-end" /></label>
+        <input id="block-note" maxlength="200" placeholder="Note, e.g. Facebook – Sarah" aria-label="Note" />
+        <button class="btn btn-ok" type="submit">Block dates</button>
+      </form>
+    </details>
     <div id="list"></div>
   </main>
   <script type="module" src="/js/admin.js"></script>

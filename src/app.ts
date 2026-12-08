@@ -4,6 +4,8 @@ import crypto from 'crypto';
 import express, { type Request, type RequestHandler } from 'express';
 import cfg from './lib/config';
 import Store from './lib/store';
+import BlockStore from './lib/blocks';
+import { bankDetailsProblems } from './lib/bank';
 import { isValidDate, todayUK, addDays, dayCount, eachDay, prettyRange } from './lib/dates';
 import { lookupPostcode, drivingMiles, type Place } from './lib/distance';
 import { hireQuote, deliveryQuote, round2 } from './lib/pricing';
@@ -14,6 +16,7 @@ import type {
   AdminPatchBody,
   AvailabilityResponse,
   Booking,
+  BlockedDates,
   BookingStatus,
   CreateBookingResponse,
   DeliveryQuote,
@@ -30,6 +33,7 @@ import type {
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 const store = new Store(cfg.dataFile);
+const blocks = new BlockStore(BlockStore.fileFor(cfg.dataFile));
 export const app = express();
 app.set('trust proxy', cfg.trustProxy);
 app.use(express.json({ limit: '20kb' }));
@@ -60,14 +64,20 @@ function usageByDay(from: string, to: string, excludeId?: string): Record<string
   return usage;
 }
 
+// Stock you have on a day: nothing on days you've blocked out
+function capacityOn(day: string): Stock {
+  return blocks.isBlocked(day) ? { tables: 0, chairs: 0 } : { tables: cfg.totalTables, chairs: cfg.totalChairs };
+}
+
 function remainingForRange(start: string, end: string, excludeId?: string): Stock {
   const usage = usageByDay(start, end, excludeId);
   let tables = cfg.totalTables;
   let chairs = cfg.totalChairs;
   for (const d of eachDay(start, end)) {
     const u = usage[d] || { tables: 0, chairs: 0 };
-    tables = Math.min(tables, cfg.totalTables - u.tables);
-    chairs = Math.min(chairs, cfg.totalChairs - u.chairs);
+    const cap = capacityOn(d);
+    tables = Math.min(tables, cap.tables - u.tables);
+    chairs = Math.min(chairs, cap.chairs - u.chairs);
   }
   return { tables: Math.max(0, tables), chairs: Math.max(0, chairs) };
 }
@@ -216,7 +226,8 @@ app.get('/api/availability', (req, res) => {
   const days: AvailabilityResponse['days'] = {};
   for (const d of eachDay(from, to)) {
     const u = usage[d] || { tables: 0, chairs: 0 };
-    days[d] = { tables: Math.max(0, cfg.totalTables - u.tables), chairs: Math.max(0, cfg.totalChairs - u.chairs) };
+    const cap = capacityOn(d);
+    days[d] = { tables: Math.max(0, cap.tables - u.tables), chairs: Math.max(0, cap.chairs - u.chairs) };
   }
   res.json({ days } satisfies AvailabilityResponse);
 });
@@ -259,7 +270,9 @@ app.post('/api/bookings', rateLimit(5, 60 * 60_000), async (req, res) => {
 
   if (!errors.length) {
     const left = remainingForRange(v.start, v.end);
-    if (v.tables > left.tables || v.chairs > left.chairs)
+    if (eachDay(v.start, v.end).some((d) => blocks.isBlocked(d)))
+      errors.push("Sorry, we're fully booked on some of those dates. Please choose different dates.");
+    else if (v.tables > left.tables || v.chairs > left.chairs)
       errors.push(`Sorry, only ${left.tables} tables and ${left.chairs} chairs are free for those dates.`);
   }
   if (errors.length || !isPaymentMethod(paymentMethod)) {
@@ -372,8 +385,38 @@ app.get('/admin/api/bookings', (req, res) => {
     businessName: cfg.businessName,
     bankDetails: cfg.bankDetails,
     totals: { tables: cfg.totalTables, chairs: cfg.totalChairs },
+    blocks: blocks.all(),
+    warnings: bankDetailsProblems(cfg.bankDetails),
   };
   res.json(body);
+});
+
+// Blocked dates: days you can't take bookings (e.g. booked up through Facebook)
+app.post('/admin/api/blocks', (req, res) => {
+  const body: Record<string, unknown> = req.body || {};
+  const start = body.start;
+  const end = body.end || body.start;
+  if (!isValidDate(start) || !isValidDate(end)) {
+    res.status(400).json({ error: 'Please choose valid dates.' });
+    return;
+  }
+  if (end < start) {
+    res.status(400).json({ error: 'The end date is before the start date.' });
+    return;
+  }
+  if (dayCount(start, end) > 366) {
+    res.status(400).json({ error: 'You can block at most a year at a time.' });
+    return;
+  }
+  res.json({ block: blocks.add(start, end, str(body.note, 200)) satisfies BlockedDates });
+});
+
+app.delete('/admin/api/blocks/:id', (req, res) => {
+  if (!blocks.remove(req.params.id)) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  res.json({ ok: true });
 });
 
 app.patch('/admin/api/bookings/:id', (req, res) => {

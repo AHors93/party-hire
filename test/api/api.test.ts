@@ -348,3 +348,58 @@ test('telegram test button sends a test message', async () => {
   assert.equal(telegramSent.length, before + 1);
   assert.match(telegramSent.at(-1)!.body.text, /booking alerts are working/);
 });
+
+// ---------- Blocked dates ----------
+
+test('blocking dates needs the admin password', async () => {
+  assert.equal((await call('POST', '/admin/api/blocks', { start: daysFromNow(90) })).status, 401);
+  assert.equal((await call('DELETE', '/admin/api/blocks/abc')).status, 401);
+});
+
+test('bad blocked dates are rejected', async () => {
+  assert.equal((await admin('POST', '/admin/api/blocks', { start: 'tomorrow' })).status, 400);
+  const r = await admin('POST', '/admin/api/blocks', { start: daysFromNow(92), end: daysFromNow(91) });
+  assert.equal(r.status, 400);
+  assert.match(((await r.json()) as { error: string }).error, /end date is before the start/);
+});
+
+test('blocked dates show as fully booked and cannot be booked, until unblocked', async () => {
+  const [d90, d91, d92, d93, d94] = [90, 91, 92, 93, 94].map(daysFromNow);
+  const r = await admin('POST', '/admin/api/blocks', { start: d91, end: d93, note: 'Facebook booking' });
+  assert.equal(r.status, 200);
+  const { block } = (await r.json()) as { block: { id: string; start: string; end: string; note: string } };
+  assert.deepEqual([block.start, block.end, block.note], [d91, d93, 'Facebook booking']);
+
+  // the calendar: blocked days have nothing free, the days either side are untouched
+  const avail = (await (await call('GET', `/api/availability?from=${d90}&to=${d94}`)).json()) as { days: Record<string, { tables: number; chairs: number }> };
+  assert.deepEqual(avail.days[d90], { tables: 10, chairs: 60 });
+  for (const d of [d91, d92, d93]) assert.deepEqual(avail.days[d], { tables: 0, chairs: 0 });
+  assert.deepEqual(avail.days[d94], { tables: 10, chairs: 60 });
+
+  // booking a blocked day, or a range across one, is refused with a clear message
+  for (const [start, end] of [[d92, d92], [d90, d94]]) {
+    const b = await call('POST', '/api/bookings', bookingBody({ start, end }));
+    assert.equal(b.status, 400);
+    assert.match(((await b.json()) as { errors: string[] }).errors.join(), /fully booked on some of those dates/);
+  }
+  // the day after is fine
+  assert.equal((await call('POST', '/api/bookings', bookingBody({ start: d94, end: d94 }))).status, 200);
+
+  // the admin page lists the block
+  const list = (await (await admin('GET', '/admin/api/bookings')).json()) as { blocks: { id: string }[] };
+  assert.ok(list.blocks.some((b) => b.id === block.id));
+
+  // unblocking frees the days again
+  assert.equal((await admin('DELETE', `/admin/api/blocks/${block.id}`)).status, 200);
+  assert.equal((await admin('DELETE', `/admin/api/blocks/${block.id}`)).status, 404);
+  const after = (await (await call('GET', `/api/availability?from=${d92}&to=${d92}`)).json()) as { days: Record<string, { tables: number }> };
+  assert.equal(after.days[d92].tables, 10);
+  assert.equal((await call('POST', '/api/bookings', bookingBody({ start: d92, end: d92 }))).status, 200);
+});
+
+test('admin page warns about bank details that look wrong', async () => {
+  // the test settings use BANK_DETAILS without a sort code or account number
+  const list = (await (await admin('GET', '/admin/api/bookings')).json()) as { warnings: string[] };
+  assert.ok(list.warnings.some((w) => /sort code/.test(w)));
+  assert.ok(list.warnings.some((w) => /account number/.test(w)));
+});
