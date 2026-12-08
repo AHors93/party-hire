@@ -395,6 +395,7 @@ app.get('/admin/api/bookings', (req, res) => {
     }),
     businessName: cfg.businessName,
     bankDetails: cfg.bankDetails,
+    collectionAddress: cfg.collectionAddress,
     totals: { tables: cfg.totalTables, chairs: cfg.totalChairs },
     blocks: blocks.all(),
     peaks: peaks.all(),

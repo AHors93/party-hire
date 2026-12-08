@@ -13,6 +13,7 @@ Object.assign(process.env, {
   DATA_FILE: path.join(dir, 'bookings.json'),
   ADMIN_PASSWORD: 'test-password',
   BANK_DETAILS: 'Name: SECRET BANK DETAILS',
+  COLLECTION_ADDRESS: '9 SECRET Lane',
   TOTAL_TABLES: '10',
   TOTAL_CHAIRS: '60',
   TABLE_PRICE: '7.5',
@@ -484,4 +485,14 @@ test('robots.txt and sitemap.xml point Google at the homepage and away from priv
   const sitemap = await call('GET', '/sitemap.xml');
   assert.match(sitemap.headers.get('content-type')!, /xml/);
   assert.match(await sitemap.text(), /<loc>http:\/\/127\.0\.0\.1:\d+\/<\/loc>/);
+});
+
+test('the collection address is only given to the owner, never shown publicly', async () => {
+  const pages = ['/', '/api/config', `/api/availability?from=${daysFromNow(1)}&to=${daysFromNow(5)}`];
+  for (const url of pages) assert.doesNotMatch(await (await call('GET', url)).text(), /SECRET Lane/, url);
+  const r = await call('POST', '/api/bookings', bookingBody({ start: daysFromNow(110), end: daysFromNow(110) }));
+  const { id } = (await r.json()) as { id: string };
+  assert.doesNotMatch(await (await call('GET', `/api/bookings/${id}`)).text(), /SECRET Lane/);
+  const list = (await (await admin('GET', '/admin/api/bookings')).json()) as { collectionAddress: string };
+  assert.equal(list.collectionAddress, '9 SECRET Lane');
 });

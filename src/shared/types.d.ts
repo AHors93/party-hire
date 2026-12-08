@@ -173,6 +173,7 @@ export interface AdminBookingsResponse {
   bookings: AdminBooking[];
   businessName: string;
   bankDetails: string;
+  collectionAddress: string;
   totals: Stock;
   blocks: BlockedDates[];
   peaks: PeakDates[];

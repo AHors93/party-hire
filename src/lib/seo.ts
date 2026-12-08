@@ -64,6 +64,7 @@ export function renderHome(template: string, cfg: SeoConfig, baseUrl: string): s
     .replace('<!--AREA_EYEBROW-->', area ? ` in ${esc(area)}` : '')
     .replace('<!--AREA_LEDE-->', area ? ` across ${esc(area)}` : '')
     .replace('<!--AREA_FAQ-->', areaFaq)
+    .replace('<!--AREA_BASED-->', area ? ` in ${esc(area)}` : ' locally')
     .replace(/<span data-biz>[^<]*<\/span>/g, `<span data-biz>${esc(cfg.businessName)}</span>`);
 }
 

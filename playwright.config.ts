@@ -34,6 +34,7 @@ export default defineConfig({
       TOTAL_CHAIRS: '60',
       BOOKING_FEE: '1.5',
       DEPOSIT_PERCENT: '10',
+      COLLECTION_ADDRESS: '1 Test Street, Didsbury',
       BANK_DETAILS: 'Name: Test | Sort code: 00-00-00 | Account: 12345678',
       HOME_POSTCODE: '', // no real postcode lookups during tests
       TELEGRAM_BOT_TOKEN: '', // never message your phone from tests

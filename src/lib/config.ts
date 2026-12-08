@@ -58,6 +58,8 @@ const config = {
 
   // Payment – bank details are only ever put in YOUR confirmation message, never on the public site
   bankDetails: process.env.BANK_DETAILS || '',
+  // Where customers collect from – like bank details, only ever put in YOUR confirmation message
+  collectionAddress: (process.env.COLLECTION_ADDRESS || '').trim(),
 
   // Admin + notifications
   adminPassword: process.env.ADMIN_PASSWORD || '',

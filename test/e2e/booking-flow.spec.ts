@@ -110,6 +110,9 @@ test('owner confirms the booking, and WhatsApp opens with the confirmation messa
   const message = url.searchParams.get('text')!;
   expect(message).toContain(`Your booking ${ref} is confirmed`);
   expect(message).toContain('Payment in cash on collection');
+  expect(message).toContain('Collect from: 1 Test Street, Didsbury');
+  expect(message).toMatch(/Pick up: \w{3} \d{1,2} \w{3} · Bring back: \w{3} \d{1,2} \w{3}/);
+  expect(message).toContain("returned once everything's back");
   expect(message).toContain('Total to pay: £36.00');
 
   await page.getByRole('button', { name: /Upcoming/ }).click();

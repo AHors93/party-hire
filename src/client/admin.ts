@@ -6,7 +6,7 @@ const isPriced = (q: DeliveryQuote | null | undefined): q is DeliveryQuoteOk => 
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-let data: AdminBookingsResponse = { bookings: [], businessName: '', bankDetails: '', totals: { tables: 0, chairs: 0 }, blocks: [], peaks: [], warnings: [] };
+let data: AdminBookingsResponse = { bookings: [], businessName: '', bankDetails: '', collectionAddress: '', totals: { tables: 0, chairs: 0 }, blocks: [], peaks: [], warnings: [] };
 let tab = 'pending';
 const TABS: [key: string, label: string, filter: (b: AdminBooking) => boolean][] = [
   ['pending', 'Requests', (b) => b.status === 'pending'],
@@ -31,6 +31,18 @@ function itemsLine(b: AdminBooking): string {
   return `${b.tables} table${b.tables === 1 ? '' : 's'} & ${b.chairs} chair${b.chairs === 1 ? '' : 's'}, ${b.dates}`;
 }
 
+const dayName = (d: string) =>
+  new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+// Collection bookings: where to pick up, and when to pick up and bring back
+function collectionLines(b: AdminBooking): string[] {
+  return [
+    data.collectionAddress ? `Collect from: ${data.collectionAddress}` : "Collection from us – we'll send the address when you pick a time",
+    `Pick up: ${dayName(b.start)} · Bring back: ${dayName(b.end)}`,
+    "Just reply with a time that suits and we'll make sure we're in 👍",
+  ];
+}
+
 const messages = {
   confirm(b: AdminBooking): string {
     const lines = [
@@ -38,13 +50,13 @@ const messages = {
       `Your booking ${b.ref} is confirmed ✅`,
       '',
       itemsLine(b),
-      b.delivery ? `Delivery to: ${b.address}, ${b.postcode}` : 'Collection from us',
+      ...(b.delivery ? [`Delivery to: ${b.address}, ${b.postcode}`] : collectionLines(b)),
       '',
       `Hire: ${money(b.hireTotal)}`,
     ];
     if (b.delivery) lines.push(`Delivery & collection: ${b.deliveryFee == null ? 'TBC' : money(b.deliveryFee)}`);
     if (b.bookingFee) lines.push(`Booking fee: ${money(b.bookingFee)}`);
-    if (b.deposit) lines.push(`Refundable deposit: ${money(b.deposit)} (returned after collection)`);
+    if (b.deposit) lines.push(`Refundable deposit: ${money(b.deposit)} (returned ${b.delivery ? 'after we collect everything' : "once everything's back"})`);
     lines.push(`Total to pay: ${money(b.amountDue)}`, '');
     if (b.paymentMethod === 'bank_transfer') {
       lines.push('Please pay by bank transfer to:', data.bankDetails || '[ADD YOUR BANK DETAILS]', `Reference: ${b.ref}`);
