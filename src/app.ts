@@ -7,6 +7,7 @@ import Store from './lib/store';
 import RangeStore from './lib/ranges';
 import { bankDetailsProblems } from './lib/bank';
 import { renderHome, robotsTxt, sitemapXml } from './lib/seo';
+import { canonicalRedirect } from './lib/redirect';
 import fs from 'fs';
 import { isValidDate, todayUK, addDays, dayCount, eachDay, prettyRange } from './lib/dates';
 import { lookupPostcode, drivingMiles, type Place } from './lib/distance';
@@ -44,6 +45,11 @@ const isBlocked = (day: string): boolean => blocks.on(day).length > 0;
 const peakPercent = (day: string): number => Math.max(0, ...peaks.on(day).map((p) => p.percent));
 export const app = express();
 app.set('trust proxy', cfg.trustProxy);
+app.use((req, res, next) => {
+  const to = canonicalRedirect(cfg.publicUrl, req.get('host'), req.method, req.originalUrl);
+  if (to) return res.redirect(301, to);
+  next();
+});
 app.use(express.json({ limit: '20kb' }));
 
 const STATUSES: readonly BookingStatus[] = ['pending', 'confirmed', 'declined', 'completed', 'cancelled'];
