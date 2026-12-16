@@ -19,3 +19,9 @@ test('no redirect on your own domain, for the API, for form posts, or before a d
   assert.equal(canonicalRedirect('https://' + old, old, 'GET', '/'), null);
   assert.equal(canonicalRedirect(site, 'localhost:3000', 'GET', '/'), null);
 });
+
+test('the bare domain goes to www (and the other way round), other sites are left alone', () => {
+  assert.equal(canonicalRedirect(site, 'example-hire.co.uk', 'GET', '/?x=1'), site + '/?x=1');
+  assert.equal(canonicalRedirect('https://example-hire.co.uk', 'www.example-hire.co.uk', 'GET', '/'), 'https://example-hire.co.uk/');
+  assert.equal(canonicalRedirect(site, 'other-site.co.uk', 'GET', '/'), null);
+});
