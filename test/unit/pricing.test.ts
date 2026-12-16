@@ -2,7 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { hireQuote, deliveryQuote, round2 } from '../../src/lib/pricing';
 
-const prices = { tablePrice: 7.5, chairPrice: 1.5, depositPercent: 10 };
+// Flat per-day pricing (no extra-day or big-order discounts), so the older tests below stay simple
+const prices = { tablePrice: 7.5, chairPrice: 1.5, depositPercent: 10, extraDayPercent: 100, bulkDiscountTables: 4, bulkDiscountPercent: 0 };
+// The live defaults: day 2 onwards half price, 10% off 4+ tables
+const live = { ...prices, extraDayPercent: 50, bulkDiscountPercent: 10 };
 const delivery = {
   deliveryTrips: 2, mpg: 40, fuelPricePerLitre: 1.4, freeDeliveryMiles: 0,
   minDeliveryFee: 0, deliveryBaseFee: 0, maxDeliveryMiles: 30,
@@ -10,7 +13,7 @@ const delivery = {
 
 test('hire is priced per item, per day', () => {
   const q = hireQuote({ tables: 2, chairs: 10, start: '2026-12-05', end: '2026-12-06' }, prices);
-  assert.deepEqual(q, { days: 2, peakDays: 0, peakExtra: 0, tablesCost: 30, chairsCost: 30, hireTotal: 60, deposit: 6 });
+  assert.deepEqual(q, { days: 2, peakDays: 0, peakExtra: 0, tablesCost: 30, chairsCost: 30, discountPercent: 0, discount: 0, hireTotal: 60, deposit: 6 });
 });
 
 test('a one-day hire counts as 1 day', () => {
@@ -76,4 +79,43 @@ test('no peak dates means normal prices', () => {
   assert.equal(q.peakDays, 0);
   assert.equal(q.peakExtra, 0);
   assert.equal(q.hireTotal, 7.5);
+});
+
+test('day 2 onwards is half price, so a Friday-to-Monday hire costs 2.5 days, not 4', () => {
+  // Fri, Sat, Sun, Mon: 1 + 0.5 + 0.5 + 0.5 = 2.5 days. 2 tables + 12 chairs = £33/day -> £82.50
+  const q = hireQuote({ tables: 2, chairs: 12, start: '2027-01-08', end: '2027-01-11' }, live);
+  assert.equal(q.days, 4);
+  assert.equal(q.tablesCost, 37.5);
+  assert.equal(q.chairsCost, 45);
+  assert.equal(q.hireTotal, 82.5);
+  // a single day is still full price
+  assert.equal(hireQuote({ tables: 2, chairs: 12, start: '2027-01-08', end: '2027-01-08' }, live).hireTotal, 33);
+});
+
+test('4 or more tables get 10% off the hire, fewer do not', () => {
+  const four = hireQuote({ tables: 4, chairs: 24, start: '2027-01-08', end: '2027-01-08' }, live);
+  assert.equal(four.discountPercent, 10);
+  assert.equal(four.discount, 6.6); // 10% of £66
+  assert.equal(four.hireTotal, 59.4);
+  assert.equal(four.deposit, 6); // 10% of £59.40 = £5.94 -> £6
+  const three = hireQuote({ tables: 3, chairs: 30, start: '2027-01-08', end: '2027-01-08' }, live);
+  assert.equal(three.discount, 0);
+  assert.equal(three.hireTotal, 67.5);
+});
+
+test('a big order over a long weekend with a peak day gets everything applied', () => {
+  // 5 tables + 30 chairs = £82.50/day. Fri full, Sat +20% at half price, Sun half price:
+  // 82.5 × (1 + 0.5 × 1.2 + 0.5) = £173.25, then 10% off (£17.33) = £155.92
+  const peak = (d: string) => (d === '2027-01-09' ? 20 : 0);
+  const q = hireQuote({ tables: 5, chairs: 30, start: '2027-01-08', end: '2027-01-10' }, live, peak);
+  assert.equal(q.tablesCost + q.chairsCost, 173.25);
+  assert.equal(q.peakExtra, 8.25); // 82.50 × 0.5 × 20%
+  assert.equal(q.discount, 17.33);
+  assert.equal(q.hireTotal, 155.92);
+});
+
+test('the big-order discount can be turned off', () => {
+  const q = hireQuote({ tables: 8, chairs: 0, start: '2027-01-08', end: '2027-01-08' }, { ...live, bulkDiscountPercent: 0 });
+  assert.equal(q.discount, 0);
+  assert.equal(q.hireTotal, 60);
 });

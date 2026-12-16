@@ -235,6 +235,9 @@ app.get('/api/config', (req, res) => {
     maxDeliveryMiles: cfg.maxDeliveryMiles,
     depositPercent: cfg.depositPercent,
     bookingFee: cfg.bookingFee,
+    extraDayPercent: cfg.extraDayPercent,
+    bulkDiscountTables: cfg.bulkDiscountTables,
+    bulkDiscountPercent: cfg.bulkDiscountPercent,
     paymentMethods: PAYMENT_METHODS,
     today: todayUK(),
   };
@@ -328,7 +331,7 @@ app.post('/api/bookings', rateLimit(5, 60 * 60_000), async (req, res) => {
     delivery, address, postcode: (isPriced(dq) ? dq.postcode : '') || postcode,
     paymentMethod,
     notes,
-    tablesCost: hire.tablesCost, chairsCost: hire.chairsCost, hireTotal: hire.hireTotal,
+    tablesCost: hire.tablesCost, chairsCost: hire.chairsCost, discount: hire.discount, hireTotal: hire.hireTotal,
     deliveryQuote: dq,
     deliveryFee,
     bookingFee: cfg.bookingFee,

@@ -300,3 +300,7 @@ body.site {
 .review blockquote { margin: 0; font-size: 16px; line-height: 1.5; }
 .review figcaption { margin-top: auto; font-weight: 700; color: var(--ink); }
 .review figcaption::before { content: "— "; color: var(--muted); font-weight: 400; }
+.pkg-save { margin: -8px 0 14px; font-size: 13px; font-weight: 700; color: var(--ok); background: var(--ok-soft); padding: 3px 10px; border-radius: 999px; }
+.deals { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 26px; }
+.deals p { margin: 0; background: #fff; border: 1px dashed var(--brand); border-radius: 14px; padding: 14px 18px; }
+@media (max-width: 760px) { .deals { grid-template-columns: 1fr; } }

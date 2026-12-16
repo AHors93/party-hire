@@ -34,6 +34,11 @@ const config = {
   // Prices (per item, per day)
   tablePrice: num(process.env.TABLE_PRICE, 7.5),
   chairPrice: num(process.env.CHAIR_PRICE, 1.5),
+  // Each day after the first costs this % of a normal day (50 = half price), so a Friday–Monday hire isn't 4× the price
+  extraDayPercent: num(process.env.EXTRA_DAY_PERCENT, 50),
+  // Big orders: this % off the hire when someone books at least this many tables. 0% turns it off.
+  bulkDiscountTables: num(process.env.BULK_DISCOUNT_TABLES, 4),
+  bulkDiscountPercent: num(process.env.BULK_DISCOUNT_PERCENT, 10),
 
   // Stock you own – used to stop double booking
   totalTables: num(process.env.TOTAL_TABLES, 10),

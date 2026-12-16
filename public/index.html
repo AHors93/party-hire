@@ -124,6 +124,7 @@
           <p class="pkg-seats">Seats 6</p>
           <p class="pkg-items">1 table · 6 chairs</p>
           <p class="pkg-price"><strong data-pkg-price>£16.50</strong> <span>per day</span></p>
+          <p class="pkg-save" data-pkg-save hidden></p>
           <button class="btn btn-ghost" type="button" data-pkg>Choose this</button>
         </article>
         <article class="pkg popular" data-pkg-tables="2" data-pkg-chairs="12">
@@ -133,6 +134,7 @@
           <p class="pkg-seats">Seats 12</p>
           <p class="pkg-items">2 tables · 12 chairs</p>
           <p class="pkg-price"><strong data-pkg-price>£33.00</strong> <span>per day</span></p>
+          <p class="pkg-save" data-pkg-save hidden></p>
           <button class="btn btn-cta" type="button" data-pkg>Choose this</button>
         </article>
         <article class="pkg" data-pkg-tables="4" data-pkg-chairs="24">
@@ -140,7 +142,8 @@
           <h3>Big birthday</h3>
           <p class="pkg-seats">Seats 24</p>
           <p class="pkg-items">4 tables · 24 chairs</p>
-          <p class="pkg-price"><strong data-pkg-price>£66.00</strong> <span>per day</span></p>
+          <p class="pkg-price"><strong data-pkg-price>£59.40</strong> <span>per day</span></p>
+          <p class="pkg-save" data-pkg-save>Save £6.60 (10% off 4+ tables)</p>
           <button class="btn btn-ghost" type="button" data-pkg>Choose this</button>
         </article>
         <article class="pkg" data-pkg-tables="5" data-pkg-chairs="30">
@@ -148,9 +151,14 @@
           <h3>Marquee &amp; big family do</h3>
           <p class="pkg-seats">Seats 30</p>
           <p class="pkg-items">5 tables · 30 chairs</p>
-          <p class="pkg-price"><strong data-pkg-price>£82.50</strong> <span>per day</span></p>
+          <p class="pkg-price"><strong data-pkg-price>£74.25</strong> <span>per day</span></p>
+          <p class="pkg-save" data-pkg-save>Save £8.25 (10% off 4+ tables)</p>
           <button class="btn btn-ghost" type="button" data-pkg>Choose this</button>
         </article>
+      </div>
+      <div class="deals">
+        <p data-if-extra-day><strong>🗓️ Keeping them for the weekend?</strong> Day 2 onwards is <span data-extra-day-text>half price</span>, so Friday to Monday costs <span data-fri-mon>2½ days</span>, not 4.</p>
+        <p data-if-bulk><strong>🎉 Big party?</strong> Get <span data-bulk-pct>10</span>% off when you hire <span data-bulk-tables>4</span> or more tables.</p>
       </div>
       <p class="hint center">Need something different? Just pick your own numbers in the booking form.</p>
     </div>
@@ -171,7 +179,7 @@
   <!--GALLERY--><section class="section" id="prices">
     <div class="container">
       <h2 class="section-title">Simple pricing</h2>
-      <p class="section-lede">Priced per item, per day. You'll see the full total before you send anything.</p>
+      <p class="section-lede">Priced per item, per day<span data-if-extra-day>, with day 2 onwards at <span data-extra-day-text>half price</span></span>. You'll see the full total before you send anything.</p>
       <div class="price-cards">
         <div class="price-card">
           <div class="price-icon" aria-hidden="true">🪑</div>
@@ -317,7 +325,7 @@
         </details>
         <details>
           <summary>How long can I hire for?</summary>
-          <p>From a single day up to <span data-max-days>14</span> days. Prices are per item, per day, so a two-day hire costs twice a one-day hire.</p>
+          <p>From a single day up to <span data-max-days>14</span> days.<span data-if-extra-day> The first day is full price and every day after that is <span data-extra-day-text>half price</span>, so a Friday-to-Monday hire costs <span data-fri-mon>2½ days</span>, not 4.</span></p>
         </details>
         <details>
           <summary>Can I check on my booking?</summary>

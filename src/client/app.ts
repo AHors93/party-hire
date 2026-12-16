@@ -13,6 +13,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getEl
 const input = (id: string) => $<HTMLInputElement | HTMLTextAreaElement>(id);
 const button = (id: string) => $<HTMLButtonElement>(id);
 const money = (n: number) => '£' + Number(n).toFixed(2);
+const round2 = (n: number) => Math.round(n * 100) / 100;
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -180,23 +181,38 @@ function renderDeliveryNote(): void {
 function update(): void {
   const rows: [string, string][] = [];
   let hire = 0, days = 0, peakDays = 0;
+  const c = state.cfg;
   if (state.start) {
     const end = state.end || state.start;
     days = dayCount(state.start, end);
-    // Price multiplier summed over the days: a +50% peak day counts as 1.5 days (same sum as the server)
+    // Same maths as the server (src/lib/pricing.ts): day 1 full price, later days at extraDayPercent,
+    // peak days +their %. dayUnits = how many full-price days that adds up to.
     let dayUnits = 0;
     const peaks = new Set<number>();
-    for (let d = state.start; d <= end; d = addDays(d, 1)) {
+    let i = 0;
+    for (let d = state.start; d <= end; d = addDays(d, 1), i++) {
       const p = peakOn(d);
-      dayUnits += 1 + p / 100;
+      dayUnits += (i === 0 ? 1 : c.extraDayPercent / 100) * (1 + p / 100);
       if (p) { peakDays++; peaks.add(p); }
     }
     const dayLabel = `${days} day${days > 1 ? 's' : ''}`;
-    if (state.tables) { const c = state.tables * state.cfg.tablePrice * dayUnits; hire += c; rows.push([`${state.tables} table${state.tables > 1 ? 's' : ''} × ${dayLabel}`, money(c)]); }
-    if (state.chairs) { const c = state.chairs * state.cfg.chairPrice * dayUnits; hire += c; rows.push([`${state.chairs} chair${state.chairs > 1 ? 's' : ''} × ${dayLabel}`, money(c)]); }
+    if (state.tables) { const cost = round2(state.tables * c.tablePrice * dayUnits); hire += cost; rows.push([`${state.tables} table${state.tables > 1 ? 's' : ''} × ${dayLabel}`, money(cost)]); }
+    if (state.chairs) { const cost = round2(state.chairs * c.chairPrice * dayUnits); hire += cost; rows.push([`${state.chairs} chair${state.chairs > 1 ? 's' : ''} × ${dayLabel}`, money(cost)]); }
+    if (days > 1 && hire && c.extraDayPercent < 100) {
+      rows.push([`<span class="peak-note">${c.extraDayPercent === 50 ? 'Day 2 onwards at half price' : `Day 2 onwards at ${c.extraDayPercent}% of the daily price`}</span>`, '']);
+    }
     if (peakDays && hire) {
       const pct = peaks.size === 1 ? ` (+${[...peaks][0]}%)` : '';
       rows.push([`<span class="peak-note">Includes peak-date pricing${pct} on ${peakDays === days ? (days === 1 ? 'this day' : 'these days') : `${peakDays} of the days`}</span>`, '']);
+    }
+    // Big-order discount
+    const bulkOn = c.bulkDiscountPercent > 0 && c.bulkDiscountTables > 0;
+    if (bulkOn && hire && state.tables >= c.bulkDiscountTables) {
+      const discount = round2(hire * c.bulkDiscountPercent / 100);
+      hire = round2(hire - discount);
+      rows.push([`Big order: ${c.bulkDiscountPercent}% off`, '−' + money(discount)]);
+    } else if (bulkOn && hire && state.tables === c.bulkDiscountTables - 1 && rangeRemaining().tables >= c.bulkDiscountTables) {
+      rows.push([`<span class="peak-note">Add 1 more table to get ${c.bulkDiscountPercent}% off your hire</span>`, '']);
     }
   }
   let total = hire;
@@ -286,6 +302,15 @@ async function init(): Promise<void> {
   fill('#year', String(new Date().getFullYear()));
   showIf('[data-if-deposit]', c.depositPercent > 0);
   showIf('[data-if-miles]', c.deliveryEnabled && c.maxDeliveryMiles > 0);
+  // Extra days and big-order deals, from your settings
+  const extra = c.extraDayPercent / 100;
+  const friMon = 1 + 3 * extra;
+  fill('[data-extra-day-text]', c.extraDayPercent === 50 ? 'half price' : `${c.extraDayPercent}% of the daily price`);
+  fill('[data-fri-mon]', `${Number.isInteger(friMon) ? friMon : friMon % 1 === 0.5 ? `${Math.floor(friMon)}½` : friMon.toFixed(1)} days`);
+  showIf('[data-if-extra-day]', c.extraDayPercent < 100);
+  fill('[data-bulk-pct]', String(c.bulkDiscountPercent));
+  fill('[data-bulk-tables]', String(c.bulkDiscountTables));
+  showIf('[data-if-bulk]', c.bulkDiscountPercent > 0 && c.bulkDiscountTables > 0 && c.bulkDiscountTables <= c.totalTables);
   $('footer').innerHTML = c.contactPhone ? `Questions? Call or WhatsApp <a href="tel:${esc(c.contactPhone)}">${esc(c.contactPhone)}</a>` : '';
   if (!c.deliveryEnabled) $('delivery-note').innerHTML = '<p class="hint">We\'ll confirm the delivery cost with you.</p>';
 
@@ -295,7 +320,13 @@ async function init(): Promise<void> {
     const tables = Number(pkg.dataset.pkgTables);
     const chairs = Number(pkg.dataset.pkgChairs);
     pkg.hidden = tables > c.totalTables || chairs > c.totalChairs;
-    pkg.querySelector('[data-pkg-price]')!.textContent = money(tables * c.tablePrice + chairs * c.chairPrice);
+    const full = tables * c.tablePrice + chairs * c.chairPrice;
+    const pct = c.bulkDiscountPercent > 0 && c.bulkDiscountTables > 0 && tables >= c.bulkDiscountTables ? c.bulkDiscountPercent : 0;
+    const saving = round2(full * pct / 100);
+    pkg.querySelector('[data-pkg-price]')!.textContent = money(full - saving);
+    const save = pkg.querySelector<HTMLElement>('[data-pkg-save]')!;
+    save.hidden = !saving;
+    save.textContent = saving ? `Save ${money(saving)} (${pct}% off ${c.bulkDiscountTables}+ tables)` : '';
     pkg.querySelector<HTMLButtonElement>('[data-pkg]')!.onclick = () => {
       state.tables = tables;
       state.chairs = chairs;

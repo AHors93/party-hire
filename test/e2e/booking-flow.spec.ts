@@ -389,3 +389,31 @@ test('owner adds a photo and a review in admin, and they show on the homepage', 
   await expect(page.locator('#reviews')).toContainText('Tables were spotless');
   await expect(page.locator('#reviews')).toContainText('Priya, Didsbury');
 });
+
+test('big orders show the discount, and day 2 is half price, matching the server', async ({ page }) => {
+  await page.goto('/');
+  const big = page.locator('.pkg', { hasText: 'Big birthday' });
+  // test prices: 4 × £8 + 24 × £1.50 = £68, 10% off = £61.20
+  await expect(big.locator('[data-pkg-price]')).toHaveText('£61.20');
+  await expect(big.locator('[data-pkg-save]')).toHaveText('Save £6.80 (10% off 4+ tables)');
+  await expect(page.locator('.pkg', { hasText: 'Garden party' }).locator('[data-pkg-save]')).toBeHidden();
+  await expect(page.locator('.deals')).toContainText('Friday to Monday costs 2½ days');
+  await big.getByRole('button', { name: 'Choose this' }).click();
+
+  const day1 = await pickFirstFreeDay(page);
+  const summary = page.locator('#summary');
+  await expect(summary).toContainText('Big order: 10% off');
+  await expect(summary).toContainText('−£6.80');
+  await expect(summary.locator('tr.total')).toContainText('£62.70'); // £61.20 + £1.50 booking fee
+
+  // add the next day: £68 × 1.5 = £102, 10% off = £91.80
+  const next = new Date(day1 + 'T00:00:00Z');
+  next.setUTCDate(next.getUTCDate() + 1);
+  const day2 = next.toISOString().slice(0, 10);
+  if (!(await page.locator(`#cal button[data-d="${day2}"]`).isVisible())) await page.locator('#next').click();
+  await page.locator(`#cal button[data-d="${day2}"]`).click();
+  await expect(summary).toContainText('Day 2 onwards at half price');
+  await expect(summary.locator('tr.total')).toContainText('£93.30');
+  const server = await (await page.request.post('/api/quote', { data: { start: day1, end: day2, tables: 4, chairs: 24 } })).json();
+  expect(server.hireTotal).toBe(91.8);
+});

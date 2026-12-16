@@ -125,8 +125,22 @@ test('quote endpoint prices a hire', async () => {
   const res = await call('POST', '/api/quote', { start: daysFromNow(30), end: daysFromNow(31), tables: 2, chairs: 10 });
   const q = await res.json();
   assert.deepEqual(q.errors, []);
-  assert.equal(q.hireTotal, 60);
-  assert.equal(q.deposit, 6);
+  assert.equal(q.hireTotal, 45); // £30 for day 1, day 2 at half price
+  assert.equal(q.deposit, 4.5);
+});
+
+test('big orders get the discount, and the booking remembers it', async () => {
+  const cfg = (await (await call('GET', '/api/config')).json()) as { extraDayPercent: number; bulkDiscountTables: number; bulkDiscountPercent: number };
+  assert.deepEqual([cfg.extraDayPercent, cfg.bulkDiscountTables, cfg.bulkDiscountPercent], [50, 4, 10]);
+  const day = daysFromNow(130);
+  const q = (await (await call('POST', '/api/quote', { start: day, end: day, tables: 4, chairs: 24 })).json()) as { hireTotal: number; discount: number };
+  assert.deepEqual([q.hireTotal, q.discount], [59.4, 6.6]); // £66 less 10%
+  const { id } = await book({ start: day, end: day, tables: 4, chairs: 24 });
+  const { booking } = (await (await call('GET', `/api/bookings/${id}`)).json()) as { booking: { hireTotal: number; total: number } };
+  assert.equal(booking.hireTotal, 59.4);
+  assert.equal(booking.total, 60.9); // + £1.50 booking fee
+  const list = (await (await admin('GET', '/admin/api/bookings')).json()) as { bookings: { id: string; discount?: number }[] };
+  assert.equal(list.bookings.find((b) => b.id === id)!.discount, 6.6);
 });
 
 test('a booking with missing details is rejected with helpful errors', async () => {
@@ -157,10 +171,10 @@ test('a valid booking is saved as pending with the right totals', async () => {
   const res = await call('GET', `/api/bookings/${id}`);
   const { booking } = await res.json();
   assert.equal(booking.status, 'pending');
-  assert.equal(booking.hireTotal, 60);
-  assert.equal(booking.total, 61.5); // + £1.50 booking fee, collection is free
-  assert.equal(booking.deposit, 6);
-  assert.equal(booking.amountDue, 67.5);
+  assert.equal(booking.hireTotal, 45); // 2 days, the second at half price
+  assert.equal(booking.total, 46.5); // + £1.50 booking fee, collection is free
+  assert.equal(booking.deposit, 4.5);
+  assert.equal(booking.amountDue, 51);
 });
 
 test("the customer's status page only shows their first name, not their phone or email", async () => {
@@ -433,17 +447,17 @@ test('peak dates raise the price of new bookings on those days only', async () =
   assert.equal(avail.days[d100].peak, 50);
   assert.equal(avail.days[d101].peak, undefined);
 
-  // 3 days, 2 tables + 10 chairs (£30/day), middle day +50%: £30 + £45 + £30 = £105
+  // 3 days, 2 tables + 10 chairs (£30/day), days 2-3 half price, middle day +50%: £30 + £22.50 + £15 = £67.50
   const q = (await (await call('POST', '/api/quote', { start: d99, end: d101, tables: 2, chairs: 10 })).json()) as { hireTotal: number; peakDays: number; peakExtra: number };
-  assert.deepEqual([q.hireTotal, q.peakDays, q.peakExtra], [105, 1, 15]);
+  assert.deepEqual([q.hireTotal, q.peakDays, q.peakExtra], [67.5, 1, 7.5]);
 
   const b = await call('POST', '/api/bookings', bookingBody({ start: d99, end: d101 }));
   assert.equal(b.status, 200);
   const { id } = (await b.json()) as { id: string };
   const saved = (await (await call('GET', `/api/bookings/${id}`)).json()) as { booking: { hireTotal: number; total: number; deposit: number } };
-  assert.equal(saved.booking.hireTotal, 105);
-  assert.equal(saved.booking.total, 106.5); // + £1.50 booking fee
-  assert.equal(saved.booking.deposit, 10.5);
+  assert.equal(saved.booking.hireTotal, 67.5);
+  assert.equal(saved.booking.total, 69); // + £1.50 booking fee
+  assert.equal(saved.booking.deposit, 7); // 10% of £67.50 = £6.75, rounded up to 50p
 
   // the admin page lists it; removing it puts prices back, but the existing booking keeps its price
   const list = (await (await admin('GET', '/admin/api/bookings')).json()) as { peaks: { id: string }[] };
@@ -451,9 +465,9 @@ test('peak dates raise the price of new bookings on those days only', async () =
   assert.equal((await admin('DELETE', `/admin/api/peaks/${peak.id}`)).status, 200);
   assert.equal((await admin('DELETE', `/admin/api/peaks/${peak.id}`)).status, 404);
   const q2 = (await (await call('POST', '/api/quote', { start: d99, end: d101, tables: 2, chairs: 10 })).json()) as { hireTotal: number };
-  assert.equal(q2.hireTotal, 90);
+  assert.equal(q2.hireTotal, 60);
   const still = (await (await call('GET', `/api/bookings/${id}`)).json()) as { booking: { hireTotal: number } };
-  assert.equal(still.booking.hireTotal, 105);
+  assert.equal(still.booking.hireTotal, 67.5);
 });
 
 // ---------- What Google sees ----------

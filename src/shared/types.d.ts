@@ -52,6 +52,7 @@ export interface Booking {
   notes: string;
   tablesCost: number;
   chairsCost: number;
+  discount?: number; // £ big-order discount already taken off hireTotal (older bookings don't have it)
   hireTotal: number;
   deliveryQuote: DeliveryQuote | null;
   deliveryFee: number | null;
@@ -78,6 +79,9 @@ export interface PublicConfig {
   maxDeliveryMiles: number;
   depositPercent: number;
   bookingFee: number;
+  extraDayPercent: number;
+  bulkDiscountTables: number;
+  bulkDiscountPercent: number;
   paymentMethods: Record<PaymentMethod, string>;
   today: string;
 }
@@ -96,7 +100,9 @@ export interface HireQuote {
   peakExtra: number; // £ added by peak pricing (already included in the costs)
   tablesCost: number;
   chairsCost: number;
-  hireTotal: number;
+  discountPercent: number; // big-order discount, 0 if none
+  discount: number; // £ taken off tablesCost + chairsCost
+  hireTotal: number; // after the discount
   deposit: number;
 }
 

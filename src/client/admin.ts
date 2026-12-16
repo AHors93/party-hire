@@ -52,7 +52,7 @@ const messages = {
       itemsLine(b),
       ...(b.delivery ? [`Delivery to: ${b.address}, ${b.postcode}`] : collectionLines(b)),
       '',
-      `Hire: ${money(b.hireTotal)}`,
+      `Hire: ${money(b.hireTotal)}${b.discount ? ` (you've saved ${money(b.discount)} with our big-order discount 🎉)` : ''}`,
     ];
     if (b.delivery) lines.push(`Delivery & collection: ${b.deliveryFee == null ? 'TBC' : money(b.deliveryFee)}`);
     if (b.bookingFee) lines.push(`Booking fee: ${money(b.bookingFee)}`);
@@ -165,7 +165,7 @@ function card(b: AdminBooking): string {
       <div><small>Items</small>${b.tables} tables · ${b.chairs} chairs</div>
       <div><small>Phone</small>${esc(b.phone)}</div>
       ${b.email ? `<div><small>Email</small><a href="mailto:${esc(b.email)}">${esc(b.email)}</a></div>` : ''}
-      <div><small>Hire</small>${money(b.hireTotal)}</div>
+      <div><small>Hire</small>${money(b.hireTotal)}${b.discount ? ` <span class="meta">(−${money(b.discount)} big order)</span>` : ''}</div>
       <div><small>Booking fee</small>${b.bookingFee ? money(b.bookingFee) : '—'}</div>
       <div><small>Deposit</small>${b.deposit ? money(b.deposit) : '—'}</div>
     </div>
