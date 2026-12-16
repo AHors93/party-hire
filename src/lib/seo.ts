@@ -1,6 +1,7 @@
 // What Google sees: the homepage with your business name and area filled in on the server,
 // plus robots.txt and sitemap.xml.
 import type { Config } from './config';
+import type { Photo, Review } from '../shared/types';
 
 type SeoConfig = Pick<
   Config,
@@ -11,7 +12,51 @@ const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const money = (n: number): string => '£' + n.toFixed(2);
 
-export function renderHome(template: string, cfg: SeoConfig, baseUrl: string): string {
+export interface Showcase {
+  photos: Photo[];
+  reviews: Review[];
+}
+
+const MAX_GALLERY = 12;
+const MAX_REVIEWS = 6;
+
+function galleryHtml(photos: Photo[]): string {
+  if (!photos.length) return '';
+  const items = photos.slice(0, MAX_GALLERY).map((p) => `
+          <figure class="shot">
+            <img src="/photos/${encodeURIComponent(p.file)}" alt="${esc(p.caption || 'Our tables and chairs set up for a party')}" loading="lazy" decoding="async" />
+            ${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ''}
+          </figure>`).join('');
+  return `<section class="section section-alt" id="gallery">
+    <div class="container">
+      <h2 class="section-title">Real parties, real setups</h2>
+      <p class="section-lede">A few of the parties our tables and chairs have been to.</p>
+      <div class="gallery">${items}
+      </div>
+    </div>
+  </section>
+  `;
+}
+
+function reviewsHtml(reviews: Review[]): string {
+  if (!reviews.length) return '';
+  const items = reviews.slice(0, MAX_REVIEWS).map((r) => `
+          <figure class="review">
+            <div class="stars" aria-label="${r.stars} out of 5 stars">${'★'.repeat(r.stars)}<span>${'★'.repeat(5 - r.stars)}</span></div>
+            <blockquote>${esc(r.text)}</blockquote>
+            <figcaption>${esc(r.name)}</figcaption>
+          </figure>`).join('');
+  return `<section class="section section-alt" id="reviews">
+    <div class="container">
+      <h2 class="section-title">What customers say</h2>
+      <div class="reviews">${items}
+      </div>
+    </div>
+  </section>
+  `;
+}
+
+export function renderHome(template: string, cfg: SeoConfig, baseUrl: string, showcase: Showcase = { photos: [], reviews: [] }): string {
   const area = cfg.serviceArea;
   // Don't repeat "table & chair hire" if the business name already says it
   const saysWhatItIs = /table/i.test(cfg.businessName) && /chair/i.test(cfg.businessName);
@@ -32,6 +77,8 @@ export function renderHome(template: string, cfg: SeoConfig, baseUrl: string): s
     description,
     url,
     priceRange: `From ${money(cfg.chairPrice)}`,
+    logo: `${baseUrl}/img/logo.png`,
+    image: `${baseUrl}/img/og.png`,
   };
   if (cfg.contactPhone) business.telephone = cfg.contactPhone;
   const places = cfg.areasCovered.length ? cfg.areasCovered : area ? [area] : [];
@@ -43,6 +90,10 @@ export function renderHome(template: string, cfg: SeoConfig, baseUrl: string): s
     `<meta property="og:title" content="${esc(title)}" />`,
     `<meta property="og:description" content="${esc(description)}" />`,
     `<meta property="og:url" content="${esc(url)}" />`,
+    `<meta property="og:image" content="${esc(baseUrl)}/img/og.png" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
     // JSON inside <script>: stop "</script>" in a setting from ending the tag
     `<script type="application/ld+json">${JSON.stringify(business).replace(/</g, '\\u003c')}</script>`,
   ].join('\n  ');
@@ -64,7 +115,9 @@ export function renderHome(template: string, cfg: SeoConfig, baseUrl: string): s
     .replace('<!--AREA_EYEBROW-->', area ? ` in ${esc(area)}` : '')
     .replace('<!--AREA_LEDE-->', area ? ` across ${esc(area)}` : '')
     .replace('<!--AREA_FAQ-->', areaFaq)
-    .replace('<!--AREA_BASED-->', area ? ` in ${esc(area)}` : ' locally')
+    .replaceAll('<!--AREA_BASED-->', area ? ` in ${esc(area)}` : ' locally')
+    .replace('<!--GALLERY-->', galleryHtml(showcase.photos))
+    .replace('<!--REVIEWS-->', reviewsHtml(showcase.reviews))
     .replace(/<span data-biz>[^<]*<\/span>/g, `<span data-biz>${esc(cfg.businessName)}</span>`);
 }
 

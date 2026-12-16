@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630"><rect width="1200" height="630" fill="#fdf6ec"/>
+<g transform="translate(30,40) scale(0.85)"><path d="M478 206 C 476 230, 444 236, 410 256" fill="none" stroke="#264653" stroke-width="4" stroke-linecap="round"/>
+<ellipse cx="478" cy="140" rx="58" ry="70" fill="#e0533d"/>
+<ellipse cx="458" cy="112" rx="12" ry="20" fill="#fff" opacity=".35" transform="rotate(-20 458 112)"/>
+<path d="M469 207 L487 207 L478 194 Z" fill="#e0533d"/>
+<g fill="#264653">
+<rect x="282" y="250" width="132" height="62" rx="16"/>
+<rect x="282" y="250" width="16" height="290" rx="8"/>
+<rect x="398" y="250" width="16" height="290" rx="8"/>
+<rect x="266" y="400" width="164" height="22" rx="11"/>
+</g><g><circle cx="210" cy="230" r="9" fill="#ffc94d"/><circle cx="540" cy="420" r="8" fill="#ffc94d"/>
+<rect x="225" y="330" width="22" height="9" rx="4" fill="#2a9d8f" transform="rotate(30 236 334)"/>
+<rect x="505" y="300" width="22" height="9" rx="4" fill="#2a9d8f" transform="rotate(-25 516 304)"/>
+<rect x="190" y="470" width="20" height="9" rx="4" fill="#e0533d" transform="rotate(-40 200 474)"/></g></g>
+<circle cx="1120" cy="80" r="10" fill="#ffc94d"/><circle cx="700" cy="560" r="9" fill="#2a9d8f"/>
+<rect x="1080" y="520" width="26" height="10" rx="5" fill="#e0533d" transform="rotate(30 1093 525)"/>
+<text x="600" y="250" fill="#264653" font-family="Fredoka, 'Arial Rounded MT Bold', sans-serif" font-weight="600" font-size="84">Manchester</text>
+<text x="600" y="345" fill="#264653" font-family="Fredoka, 'Arial Rounded MT Bold', sans-serif" font-weight="600" font-size="84">Party Hire</text>
+<text x="602" y="415" fill="#2a9d8f" font-family="Fredoka, 'Arial Rounded MT Bold', sans-serif" font-weight="600" font-size="36">Table &amp; chair hire for parties</text>
+<rect x="600" y="455" width="420" height="64" rx="32" fill="#e0533d"/>
+<text x="810" y="498" text-anchor="middle" fill="#fff" font-family="Fredoka, 'Arial Rounded MT Bold', sans-serif" font-weight="600" font-size="30">Check dates &amp; book online</text></svg>

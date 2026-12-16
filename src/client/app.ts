@@ -288,6 +288,21 @@ async function init(): Promise<void> {
   showIf('[data-if-miles]', c.deliveryEnabled && c.maxDeliveryMiles > 0);
   $('footer').innerHTML = c.contactPhone ? `Questions? Call or WhatsApp <a href="tel:${esc(c.contactPhone)}">${esc(c.contactPhone)}</a>` : '';
   if (!c.deliveryEnabled) $('delivery-note').innerHTML = '<p class="hint">We\'ll confirm the delivery cost with you.</p>';
+
+  // Party packages: priced from your settings, hidden if they need more than you own.
+  // "Choose this" fills in the booking form and takes them there.
+  document.querySelectorAll<HTMLElement>('[data-pkg-tables]').forEach((pkg) => {
+    const tables = Number(pkg.dataset.pkgTables);
+    const chairs = Number(pkg.dataset.pkgChairs);
+    pkg.hidden = tables > c.totalTables || chairs > c.totalChairs;
+    pkg.querySelector('[data-pkg-price]')!.textContent = money(tables * c.tablePrice + chairs * c.chairPrice);
+    pkg.querySelector<HTMLButtonElement>('[data-pkg]')!.onclick = () => {
+      state.tables = tables;
+      state.chairs = chairs;
+      clampQty(); update();
+      $('book').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+  });
   const t = new Date(c.today + 'T00:00:00Z');
   state.view = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1));
 

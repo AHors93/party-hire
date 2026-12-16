@@ -496,3 +496,80 @@ test('the collection address is only given to the owner, never shown publicly', 
   const list = (await (await admin('GET', '/admin/api/bookings')).json()) as { collectionAddress: string };
   assert.equal(list.collectionAddress, '9 SECRET Lane');
 });
+
+// ---------------------------------------------------------------------------
+// Photos and reviews on the homepage
+
+// Smallest bytes that look like a JPEG (the server only checks the start and for hidden EXIF data)
+const fakeJpeg = (extra = '') => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xdb]), Buffer.from('fake photo' + extra), Buffer.from([0xff, 0xd9])]);
+const uploadPhoto = (bytes: Buffer, caption = '', auth = 'owner:test-password', type = 'image/jpeg') =>
+  fetch(`${base}/admin/api/photos?caption=${encodeURIComponent(caption)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': type, Authorization: 'Basic ' + Buffer.from(auth).toString('base64') },
+    body: new Uint8Array(bytes),
+  });
+
+test('homepage has no gallery or reviews section until you add some, and links a share image', async () => {
+  const html = await (await call('GET', '/')).text();
+  assert.doesNotMatch(html, /id="gallery"|id="reviews"|<!--(GALLERY|REVIEWS)-->/);
+  assert.match(html, /<meta property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/img\/og\.png" \/>/);
+  assert.equal((await call('GET', '/img/og.png')).status, 200);
+  assert.equal((await call('GET', '/img/icon.svg')).status, 200);
+});
+
+test('uploading photos needs the admin password, and only clean JPEGs are accepted', async () => {
+  assert.equal((await uploadPhoto(fakeJpeg(), '', 'owner:wrong')).status, 401);
+  const png = await uploadPhoto(Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
+  assert.equal(png.status, 400);
+  assert.match(((await png.json()) as { error: string }).error, /JPEG/);
+  // a phone photo with its GPS/camera data still in it is turned away
+  const withExif = await uploadPhoto(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0, 20]), Buffer.from('Exif\0\0GPS...')]));
+  assert.equal(withExif.status, 400);
+  assert.match(((await withExif.json()) as { error: string }).error, /location data/);
+  assert.equal((await uploadPhoto(Buffer.alloc(0))).status, 400);
+});
+
+test('an uploaded photo shows in the homepage gallery, and removing it deletes the file', async () => {
+  const r = await uploadPhoto(fakeJpeg('one'), '60th birthday <b>in Sale</b>');
+  assert.equal(r.status, 200);
+  const { photo } = (await r.json()) as { photo: { id: string; file: string } };
+  assert.match(photo.file, /^[0-9a-f]{16}\.jpg$/);
+
+  const img = await call('GET', `/photos/${photo.file}`);
+  assert.equal(img.status, 200);
+  assert.match(img.headers.get('content-type')!, /image\/jpeg/);
+  assert.deepEqual(Buffer.from(await img.arrayBuffer()), fakeJpeg('one'));
+
+  const html = await (await call('GET', '/')).text();
+  assert.match(html, /id="gallery"/);
+  assert.ok(html.includes(`src="/photos/${photo.file}"`));
+  assert.ok(html.includes('60th birthday &lt;b&gt;in Sale&lt;/b&gt;'), 'captions are escaped');
+
+  const list = (await (await admin('GET', '/admin/api/bookings')).json()) as { photos: { id: string }[] };
+  assert.ok(list.photos.some((p) => p.id === photo.id));
+
+  assert.equal((await admin('DELETE', `/admin/api/photos/${photo.id}`)).status, 200);
+  assert.equal((await call('GET', `/photos/${photo.file}`)).status, 404);
+  assert.doesNotMatch(await (await call('GET', '/')).text(), /id="gallery"/);
+  assert.equal((await admin('DELETE', `/admin/api/photos/${photo.id}`)).status, 404);
+});
+
+test('reviews are added in admin, shown (escaped) on the homepage, and can be removed', async () => {
+  assert.equal((await call('POST', '/admin/api/reviews', { name: 'X', text: 'Y' })).status, 401);
+  assert.equal((await admin('POST', '/admin/api/reviews', { name: '', text: 'Great' })).status, 400);
+  assert.equal((await admin('POST', '/admin/api/reviews', { name: 'Sam', text: 'Great', stars: 9 })).status, 400);
+
+  const r = await admin('POST', '/admin/api/reviews', { name: 'Sarah, Sale', text: 'Brilliant service <script>x</script>', stars: '4' });
+  assert.equal(r.status, 200);
+  const { review } = (await r.json()) as { review: { id: string; stars: number } };
+  assert.equal(review.stars, 4);
+
+  const html = await (await call('GET', '/')).text();
+  assert.match(html, /id="reviews"/);
+  assert.ok(html.includes('Brilliant service &lt;script&gt;x&lt;/script&gt;'));
+  assert.ok(html.includes('aria-label="4 out of 5 stars"'));
+  assert.ok(html.includes('Sarah, Sale'));
+
+  assert.equal((await admin('DELETE', `/admin/api/reviews/${review.id}`)).status, 200);
+  assert.doesNotMatch(await (await call('GET', '/')).text(), /id="reviews"/);
+});

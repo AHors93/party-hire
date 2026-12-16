@@ -5,6 +5,8 @@ import express, { type Request, type RequestHandler } from 'express';
 import cfg from './lib/config';
 import Store from './lib/store';
 import RangeStore from './lib/ranges';
+import ListStore from './lib/list';
+import { photoProblem, MAX_PHOTO_BYTES, MAX_PHOTOS } from './lib/photos';
 import { bankDetailsProblems } from './lib/bank';
 import { renderHome, robotsTxt, sitemapXml } from './lib/seo';
 import { canonicalRedirect } from './lib/redirect';
@@ -22,6 +24,8 @@ import type {
   BlockedDates,
   DayAvailability,
   PeakDates,
+  Photo,
+  Review,
   BookingStatus,
   CreateBookingResponse,
   DeliveryQuote,
@@ -40,6 +44,11 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const store = new Store(cfg.dataFile);
 const blocks = new RangeStore<BlockedDates>(RangeStore.fileFor(cfg.dataFile, 'blocked-dates')); // keep this file name: live data
 const peaks = new RangeStore<PeakDates>(RangeStore.fileFor(cfg.dataFile, 'peak-dates'));
+// Photos and reviews for the homepage. Photo files live in a folder next to the data file (the Railway volume).
+const photos = new ListStore<Photo>(ListStore.fileFor(cfg.dataFile, 'photos'));
+const reviews = new ListStore<Review>(ListStore.fileFor(cfg.dataFile, 'reviews'));
+const PHOTO_DIR = path.join(path.dirname(cfg.dataFile), 'photos');
+fs.mkdirSync(PHOTO_DIR, { recursive: true });
 const isBlocked = (day: string): boolean => blocks.on(day).length > 0;
 // % extra on a peak date (the highest, if two ranges overlap)
 const peakPercent = (day: string): number => Math.max(0, ...peaks.on(day).map((p) => p.percent));
@@ -406,6 +415,8 @@ app.get('/admin/api/bookings', (req, res) => {
     totals: { tables: cfg.totalTables, chairs: cfg.totalChairs },
     blocks: blocks.all(),
     peaks: peaks.all(),
+    photos: photos.all(),
+    reviews: reviews.all(),
     warnings: bankDetailsProblems(cfg.bankDetails),
   };
   res.json(body);
@@ -458,6 +469,58 @@ app.delete('/admin/api/peaks/:id', (req, res) => {
 
 app.delete('/admin/api/blocks/:id', (req, res) => {
   if (!blocks.remove(req.params.id)) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+// Photos of real setups for the homepage gallery. The admin page sends each one as a shrunk JPEG.
+app.post('/admin/api/photos', express.raw({ type: 'image/jpeg', limit: MAX_PHOTO_BYTES + 1 }), (req, res) => {
+  const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  const problem = photoProblem(buf);
+  if (problem) {
+    res.status(400).json({ error: problem });
+    return;
+  }
+  if (photos.all().length >= MAX_PHOTOS) {
+    res.status(400).json({ error: `You can have up to ${MAX_PHOTOS} photos. Remove one to add another.` });
+    return;
+  }
+  const file = `${crypto.randomBytes(8).toString('hex')}.jpg`;
+  fs.writeFileSync(path.join(PHOTO_DIR, file), buf);
+  res.json({ photo: photos.add({ file, caption: str(req.query.caption, 120) }) });
+});
+
+app.delete('/admin/api/photos/:id', (req, res) => {
+  const p = photos.get(req.params.id);
+  if (!p || !photos.remove(p.id)) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  fs.rmSync(path.join(PHOTO_DIR, path.basename(p.file)), { force: true });
+  res.json({ ok: true });
+});
+
+// Reviews customers have left (e.g. on Google), copied in by the owner
+app.post('/admin/api/reviews', (req, res) => {
+  const body: Record<string, unknown> = req.body || {};
+  const name = str(body.name, 60);
+  const text = str(body.text, 600);
+  const stars = body.stars === undefined || body.stars === '' ? 5 : Number(body.stars);
+  if (!name || !text) {
+    res.status(400).json({ error: "Please add the customer's name and what they said." });
+    return;
+  }
+  if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
+    res.status(400).json({ error: 'Stars should be 1 to 5.' });
+    return;
+  }
+  res.json({ review: reviews.add({ name, text, stars }) });
+});
+
+app.delete('/admin/api/reviews/:id', (req, res) => {
+  if (!reviews.remove(req.params.id)) {
     res.status(404).json({ error: 'Not found' });
     return;
   }
@@ -534,11 +597,12 @@ app.get('/b/:id', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'status.html'
 // The homepage gets your business name and area filled in on the server, so Google sees them
 const HOME_TEMPLATE = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
 app.get(['/', '/index.html'], (req, res) => {
-  res.type('html').send(renderHome(HOME_TEMPLATE, cfg, baseUrl(req)));
+  res.type('html').send(renderHome(HOME_TEMPLATE, cfg, baseUrl(req), { photos: photos.all(), reviews: reviews.all() }));
 });
 app.get('/robots.txt', (req, res) => res.type('text/plain').send(robotsTxt(baseUrl(req))));
 app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(sitemapXml(baseUrl(req))));
 
+app.use('/photos', express.static(PHOTO_DIR, { index: false, maxAge: '30d', immutable: true }));
 app.use(express.static(PUBLIC_DIR, { index: false, extensions: ['html'] }));
 app.use((req, res) => {
   res.status(404).send('Not found');

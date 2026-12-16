@@ -169,8 +169,27 @@ export interface PeakDates {
   createdAt: string;
 }
 
+// A photo of a real setup, shown in the homepage gallery
+export interface Photo {
+  id: string;
+  file: string; // served at /photos/<file>
+  caption: string;
+  createdAt: string;
+}
+
+// A customer review the owner copies in, shown on the homepage
+export interface Review {
+  id: string;
+  name: string;
+  text: string;
+  stars: number; // 1-5
+  createdAt: string;
+}
+
 export interface AdminBookingsResponse {
   bookings: AdminBooking[];
+  photos: Photo[];
+  reviews: Review[];
   businessName: string;
   bankDetails: string;
   collectionAddress: string;

@@ -6,7 +6,7 @@ const isPriced = (q: DeliveryQuote | null | undefined): q is DeliveryQuoteOk => 
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-let data: AdminBookingsResponse = { bookings: [], businessName: '', bankDetails: '', collectionAddress: '', reviewUrl: '', totals: { tables: 0, chairs: 0 }, blocks: [], peaks: [], warnings: [] };
+let data: AdminBookingsResponse = { bookings: [], businessName: '', bankDetails: '', collectionAddress: '', reviewUrl: '', photos: [], reviews: [], totals: { tables: 0, chairs: 0 }, blocks: [], peaks: [], warnings: [] };
 let tab = 'pending';
 const TABS: [key: string, label: string, filter: (b: AdminBooking) => boolean][] = [
   ['pending', 'Requests', (b) => b.status === 'pending'],
@@ -237,8 +237,91 @@ for (const listId of ['blocks-list', 'peaks-list']) {
   });
 }
 
+// ---------- photos & reviews for the homepage ----------
+function renderShowcase(): void {
+  $('photos-summary').textContent = `Photos on your homepage (${data.photos.length})`;
+  $('photos-list').innerHTML = data.photos.length
+    ? data.photos.map((p) => `<figure>
+        <img src="/photos/${encodeURIComponent(p.file)}" alt="${esc(p.caption)}" loading="lazy" />
+        <figcaption><span>${esc(p.caption) || '<span class="meta">No caption</span>'}</span><button class="btn btn-bad" data-remove-photo="${esc(p.id)}">Remove</button></figcaption>
+      </figure>`).join('')
+    : '<p class="meta">No photos yet. The gallery appears on your homepage once you add one.</p>';
+  $('reviews-summary').textContent = `Reviews on your homepage (${data.reviews.length})`;
+  $('reviews-list').innerHTML = data.reviews.length
+    ? data.reviews.map((r) => `<div class="block-row">
+        <span>${'★'.repeat(r.stars)} <strong>${esc(r.name)}</strong> · ${esc(r.text)}</span>
+        <button class="btn btn-bad" data-remove-review="${esc(r.id)}">Remove</button>
+      </div>`).join('')
+    : '<p class="meta">No reviews yet. They appear on your homepage once you add one.</p>';
+}
+
+// Shrink a photo to at most 1600px and re-save it as a JPEG. Re-drawing it also drops the hidden
+// data phones store in photos, such as the GPS location (often a customer's home).
+async function shrinkPhoto(file: File): Promise<Blob> {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  img.close();
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not read that photo'))), 'image/jpeg', 0.85));
+}
+
+$<HTMLFormElement>('photo-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target as HTMLFormElement;
+  const files = [...(form.elements.namedItem('file') as HTMLInputElement).files || []];
+  const caption = (form.elements.namedItem('caption') as HTMLInputElement).value;
+  const btn = form.querySelector<HTMLButtonElement>('button')!;
+  btn.disabled = true;
+  try {
+    for (const [i, file] of files.entries()) {
+      btn.textContent = `Uploading ${i + 1} of ${files.length}…`;
+      let body: Blob;
+      try { body = await shrinkPhoto(file); } catch { alert(`Couldn't read ${file.name}. Try a JPEG or PNG.`); continue; }
+      const res = await fetch('/admin/api/photos?caption=' + encodeURIComponent(caption), { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body });
+      const json: { error?: string } = await res.json().catch(() => ({}));
+      if (!res.ok) { alert(json.error || 'Upload failed'); break; }
+    }
+    form.reset();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Upload';
+    await load();
+  }
+});
+
+$<HTMLFormElement>('review-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target as HTMLFormElement;
+  const res = await fetch('/admin/api/reviews', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(form))),
+  });
+  const json: { error?: string } = await res.json().catch(() => ({}));
+  if (!res.ok) { alert(json.error || 'Could not add that review'); return; }
+  form.reset();
+  await load();
+});
+
+for (const [listId, attr, kind, question] of [
+  ['photos-list', 'removePhoto', 'photos', 'Remove this photo from your homepage?'],
+  ['reviews-list', 'removeReview', 'reviews', 'Remove this review from your homepage?'],
+] as const) {
+  $(listId).addEventListener('click', async (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('button');
+    const id = btn?.dataset[attr];
+    if (!id || !confirm(question)) return;
+    const res = await fetch(`/admin/api/${kind}/${id}`, { method: 'DELETE' });
+    if (!res.ok) { alert('That didn\'t work, please try again'); return; }
+    await load();
+  });
+}
+
 function render(): void {
   renderRanges();
+  renderShowcase();
   $('tabs').innerHTML = TABS.map(([k, label, f]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${label} (${data.bookings.filter(f).length})</button>`).join('');
   const f = (TABS.find((t) => t[0] === tab) ?? TABS[0])[2];
   const list = data.bookings.filter(f);

@@ -40,6 +40,14 @@
     .range-form input[type=date] { width: 150px; }
     .range-form input[type=number] { width: 80px; }
     .range-form .note-input { width: 240px; max-width: 100%; }
+    .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+    .photo-grid figure { margin: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
+    .photo-grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+    .photo-grid figcaption { padding: 6px 8px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .photo-grid .btn { padding: 4px 9px; font-size: 13px; }
+    .review-form { display: grid; gap: 8px; margin-top: 12px; }
+    .review-form input, .review-form textarea, .review-form select { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+    .review-form textarea { min-height: 70px; }
   </style>
 </head>
 <body>
@@ -77,6 +85,29 @@
         <label>Extra <input type="number" name="percent" min="1" max="300" step="1" value="50" required /> %</label>
         <input class="note-input" name="note" maxlength="200" placeholder="Note, e.g. New Year's Eve" aria-label="Peak note" />
         <button class="btn btn-ok" type="submit">Add peak dates</button>
+      </form>
+    </details>
+    <details class="card blocks" id="photos-card">
+      <summary id="photos-summary">Photos</summary>
+      <p class="meta">Photos of real setups, shown on your homepage. They're shrunk and have hidden location data removed before uploading. Only use customers' photos if they've said it's OK.</p>
+      <div id="photos-list" class="photo-grid"></div>
+      <form id="photo-form" class="inline range-form">
+        <input type="file" name="file" accept="image/*" multiple required aria-label="Choose photos" />
+        <input class="note-input" name="caption" maxlength="120" placeholder="Caption, e.g. 60th birthday in Sale" aria-label="Caption" />
+        <button class="btn btn-ok" type="submit">Upload</button>
+      </form>
+    </details>
+    <details class="card blocks" id="reviews-card">
+      <summary id="reviews-summary">Reviews</summary>
+      <p class="meta">Copy in reviews customers leave (e.g. on Google) to show them on your homepage.</p>
+      <div id="reviews-list"></div>
+      <form id="review-form" class="review-form">
+        <div class="inline">
+          <input name="name" maxlength="60" placeholder="Name, e.g. Sarah, Sale" aria-label="Customer name" required />
+          <label>Stars <select name="stars" aria-label="Stars"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
+        </div>
+        <textarea name="text" maxlength="600" placeholder="What they said" aria-label="Review" required></textarea>
+        <div><button class="btn btn-ok" type="submit">Add review</button></div>
       </form>
     </details>
     <div id="list"></div>

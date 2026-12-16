@@ -348,3 +348,44 @@ test('after a hire, the owner thanks the customer and asks for photos and a revi
   expect(message).toContain('https://g.page/r/test-review/review');
   await ctx.close();
 });
+
+test('choosing a party package fills in the booking form', async ({ page }) => {
+  await page.goto('/');
+  const garden = page.locator('.pkg', { hasText: 'Garden party' });
+  await expect(garden.locator('[data-pkg-price]')).toHaveText('£34.00'); // 2 × £8 + 12 × £1.50 from test settings
+  await garden.getByRole('button', { name: 'Choose this' }).click();
+  await expect(page.locator('#tables')).toHaveValue('2');
+  await expect(page.locator('#chairs')).toHaveValue('12');
+  await expect(page.locator('#book .section-title')).toBeInViewport();
+});
+
+test('owner adds a photo and a review in admin, and they show on the homepage', async ({ browser, page }) => {
+  const ctx = await browser.newContext({ httpCredentials: ADMIN });
+  const admin = await ctx.newPage();
+  await admin.goto('/admin');
+
+  // a real (tiny) PNG: the admin page converts it to a clean JPEG before uploading
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const photos = admin.locator('#photos-card');
+  await photos.locator('summary').click();
+  await photos.locator('input[type=file]').setInputFiles({ name: 'party.png', mimeType: 'image/png', buffer: png });
+  await photos.getByLabel('Caption').fill('Garden party in Chorlton');
+  await photos.getByRole('button', { name: 'Upload' }).click();
+  await expect(photos.locator('#photos-list img')).toHaveCount(1);
+  await expect(photos.locator('summary')).toHaveText('Photos on your homepage (1)');
+
+  const reviews = admin.locator('#reviews-card');
+  await reviews.locator('summary').click();
+  await reviews.getByLabel('Customer name').fill('Priya, Didsbury');
+  await reviews.getByLabel('Review').fill('Tables were spotless and drop-off was bang on time!');
+  await reviews.getByRole('button', { name: 'Add review' }).click();
+  await expect(reviews.locator('#reviews-list')).toContainText('Priya, Didsbury');
+  await ctx.close();
+
+  await page.goto('/');
+  await expect(page.locator('#gallery img')).toHaveAttribute('alt', 'Garden party in Chorlton');
+  const loaded = await page.locator('#gallery img').evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth));
+  expect(loaded).toBe(1);
+  await expect(page.locator('#reviews')).toContainText('Tables were spotless');
+  await expect(page.locator('#reviews')).toContainText('Priya, Didsbury');
+});

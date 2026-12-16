@@ -238,3 +238,65 @@ body.site { --sun: #f4b740; --teal: #2a9d8f; --display: "Fraunces", Georgia, "Ti
    (it made the page scroll sideways on phones) */
 .seg label { position: relative; }
 .field .seg input, .seg input { width: 1px; height: 1px; padding: 0; border: 0; }
+
+/* =====================================================================
+   Friendly party look (Dec 2026): rounded Fredoka headings, colours from
+   the logo, plus packages, why-us, gallery and reviews sections.
+   ===================================================================== */
+body.site {
+  --ink: #264653; --muted: #5c6c72; --sun: #ffc94d; --teal: #2a9d8f;
+  --bg: #fdf6ec; --line: #eadfcf;
+  --display: "Fredoka", "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif;
+  background: var(--bg);
+}
+.site .brand, .site .section-title, .site .landing-hero h1, .site .cta-band h2, .site .price-big strong,
+.site .how h3, .site .pkg h3, .site .why h3, .site .card h2 { font-family: var(--display); font-weight: 600; letter-spacing: 0; }
+.site .landing-hero h1 { letter-spacing: -0.01em; }
+.site .brand-mark { width: 38px; height: 38px; background: none; border-radius: 0; }
+.site .topbar { background: rgba(253, 246, 236, .9); }
+.site .price-card { background: var(--card); }
+.site .price-card.featured { background: var(--ink); border-color: var(--ink); }
+
+/* packages */
+.packages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.pkg { position: relative; background: var(--bg); border: 1px solid var(--line); border-radius: 18px; padding: 24px 18px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+.pkg.popular { background: #fff; border: 2px solid var(--brand); box-shadow: 0 12px 30px rgba(224, 83, 61, .14); }
+.pkg-badge { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); background: var(--brand); color: #fff; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; white-space: nowrap; }
+.pkg-emoji { font-size: 34px; line-height: 1; margin-bottom: 8px; }
+.pkg h3 { margin: 0; font-size: 19px; }
+.pkg-seats { margin: 4px 0 0; color: var(--teal); font-weight: 700; }
+.pkg-items { margin: 2px 0 12px; color: var(--muted); font-size: 14px; }
+.pkg-price { margin: auto 0 14px; }
+.pkg-price strong { font-family: var(--display); font-weight: 600; font-size: 30px; }
+.pkg-price span { color: var(--muted); font-size: 14px; }
+.pkg .btn { width: 100%; padding: 12px; font-size: 15px; }
+#packages .hint { margin-top: 22px; }
+@media (max-width: 960px) { .packages { grid-template-columns: repeat(2, 1fr); row-gap: 24px; } }
+@media (max-width: 480px) { .packages { grid-template-columns: 1fr; } }
+
+/* why us */
+.why { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.why-item { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px 20px; }
+.why-icon { display: inline-grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--brand-soft); font-size: 22px; margin-bottom: 12px; }
+.why-item:nth-child(2) .why-icon { background: #fff3d1; }
+.why-item:nth-child(3) .why-icon { background: #dcf1ee; }
+.why-item:nth-child(4) .why-icon { background: #e3ebee; }
+.why h3 { margin: 0 0 6px; font-size: 19px; }
+.why p { margin: 0; color: var(--muted); }
+@media (max-width: 960px) { .why { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .why { grid-template-columns: 1fr; } }
+
+/* gallery */
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.shot { margin: 0; border-radius: 16px; overflow: hidden; background: var(--bg); border: 1px solid var(--line); }
+.shot img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.shot figcaption { padding: 10px 14px; font-size: 14px; color: var(--muted); }
+
+/* reviews */
+.reviews { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.review { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 10px; }
+.stars { color: #f2a900; font-size: 20px; letter-spacing: 2px; }
+.stars span { color: var(--line); }
+.review blockquote { margin: 0; font-size: 16px; line-height: 1.5; }
+.review figcaption { margin-top: auto; font-weight: 700; color: var(--ink); }
+.review figcaption::before { content: "— "; color: var(--muted); font-weight: 400; }
