@@ -148,7 +148,7 @@ function card(b: AdminBooking): string {
   } else if (b.status === 'declined' || b.status === 'cancelled') {
     actions = `<button class="btn btn-ghost" data-a="reopen">Re-open</button>`;
   } else if (b.status === 'completed') {
-    actions = `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(wa(b, messages.thanks(b)))}">Say thanks &amp; ask for photos</a>`;
+    actions = `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(wa(b, messages.thanks(b)))}">Say thanks &amp; ask for photos${data.reviewUrl ? ' + review' : ''}</a>`;
   }
   actions += `<a class="btn btn-ghost" target="_blank" rel="noopener" href="${esc(wa(b, messages.generic(b)))}">WhatsApp</a><a class="btn btn-ghost" href="tel:${esc(b.phone)}">Call</a>`;
   actions += `<button class="btn btn-bad btn-delete" data-a="delete" title="Permanently delete, e.g. a test booking">Delete</button>`;
@@ -351,7 +351,16 @@ $('list').addEventListener('click', async (e) => {
     if (ok && w && updated) w.location.href = wa(updated, messages.confirm(updated)); else if (w) w.close();
   }
   if (a === 'decline') { if (!confirm(`Decline ${b.name}'s request?`)) return; openWa(messages.decline(b)); void patch(b.id, { status: 'declined' }); }
-  if (a === 'complete') void patch(b.id, { status: 'completed' });
+  if (a === 'complete') {
+    // Jump to the Completed tab so they can send the thank-you straight away
+    if (await patch(b.id, { status: 'completed' })) {
+      tab = 'completed';
+      render();
+      const done = document.querySelector<HTMLElement>(`.bk[data-id="${CSS.escape(b.id)}"]`);
+      done?.classList.add('just-done');
+      done?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
   if (a === 'cancel') { if (confirm('Cancel this booking? It frees up the stock.')) void patch(b.id, { status: 'cancelled' }); }
   if (a === 'reopen') void patch(b.id, { status: 'pending' });
   if (a === 'dep-received') void patch(b.id, { depositStatus: 'received' });

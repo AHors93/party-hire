@@ -337,10 +337,12 @@ test('after a hire, the owner thanks the customer and asks for photos and a revi
   await (await confirmPopup).close();
   await admin.getByRole('button', { name: /Upcoming/ }).click();
   await card.getByRole('button', { name: /Collected back/ }).click();
-  await admin.getByRole('button', { name: /^Completed/ }).click();
+  // it jumps straight to the Completed tab, highlighting the booking
+  await expect(admin.locator('#tabs button.on')).toContainText('Completed');
+  await expect(card).toHaveClass(/just-done/);
   await expect(card.locator('.badge')).toHaveText('completed');
 
-  const href = (await card.getByRole('link', { name: 'Say thanks & ask for photos' }).getAttribute('href'))!;
+  const href = (await card.getByRole('link', { name: 'Say thanks & ask for photos + review' }).getAttribute('href'))!;
   const message = new URL(href).searchParams.get('text')!;
   expect(message).toContain('Hi Photo, thanks for hiring with Test Party Hire');
   expect(message).toContain("we'd love to see them");
