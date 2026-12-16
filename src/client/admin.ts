@@ -6,7 +6,7 @@ const isPriced = (q: DeliveryQuote | null | undefined): q is DeliveryQuoteOk => 
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-let data: AdminBookingsResponse = { bookings: [], businessName: '', bankDetails: '', collectionAddress: '', totals: { tables: 0, chairs: 0 }, blocks: [], peaks: [], warnings: [] };
+let data: AdminBookingsResponse = { bookings: [], businessName: '', bankDetails: '', collectionAddress: '', reviewUrl: '', totals: { tables: 0, chairs: 0 }, blocks: [], peaks: [], warnings: [] };
 let tab = 'pending';
 const TABS: [key: string, label: string, filter: (b: AdminBooking) => boolean][] = [
   ['pending', 'Requests', (b) => b.status === 'pending'],
@@ -75,6 +75,15 @@ const messages = {
   depositReturned(b: AdminBooking): string {
     return `Hi ${first(b)}, your ${money(b.deposit)} deposit for booking ${b.ref} has been returned${b.paymentMethod === 'bank_transfer' ? ' to your account' : ''}. Thanks again for hiring with ${data.businessName}! ⭐`;
   },
+  thanks(b: AdminBooking): string {
+    const lines = [
+      `Hi ${first(b)}, thanks for hiring with ${data.businessName} – hope the party went brilliantly! 🎉`,
+      '',
+      "If you got any photos with the tables and chairs set up, we'd love to see them 📸 Just send them here – and let us know if you're happy for us to share them on our website and Google page.",
+    ];
+    if (data.reviewUrl) lines.push('', `If you've got a minute, a quick Google review would really help us out ⭐ ${data.reviewUrl}`);
+    return lines.join('\n');
+  },
   generic(b: AdminBooking): string {
     return `Hi ${first(b)}, it's ${data.businessName} about your booking ${b.ref} (${b.dates}).`;
   },
@@ -138,6 +147,8 @@ function card(b: AdminBooking): string {
     actions = `<button class="btn btn-ok" data-a="complete">Collected back – mark complete</button><a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(wa(b, messages.confirm(b)))}">Resend confirmation</a><button class="btn btn-bad" data-a="cancel">Cancel</button>`;
   } else if (b.status === 'declined' || b.status === 'cancelled') {
     actions = `<button class="btn btn-ghost" data-a="reopen">Re-open</button>`;
+  } else if (b.status === 'completed') {
+    actions = `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(wa(b, messages.thanks(b)))}">Say thanks &amp; ask for photos</a>`;
   }
   actions += `<a class="btn btn-ghost" target="_blank" rel="noopener" href="${esc(wa(b, messages.generic(b)))}">WhatsApp</a><a class="btn btn-ghost" href="tel:${esc(b.phone)}">Call</a>`;
   actions += `<button class="btn btn-bad btn-delete" data-a="delete" title="Permanently delete, e.g. a test booking">Delete</button>`;

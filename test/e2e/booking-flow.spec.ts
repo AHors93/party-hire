@@ -319,3 +319,32 @@ test('on a phone, sending a request shows the confirmation on screen', async ({ 
   await expect(page.locator('#s-ref')).toBeInViewport();
   await ctx.close();
 });
+
+test('after a hire, the owner thanks the customer and asks for photos and a review', async ({ browser, page }) => {
+  await page.goto('/#book');
+  const day = await pickFirstFreeDay(page);
+  const r = await page.request.post('/api/bookings', { data: {
+    start: day, end: day, tables: 1, chairs: 6, name: 'Photo Fan', phone: '07123 456789', paymentMethod: 'cash', delivery: false,
+  } });
+  const { ref: photoRef } = await r.json();
+  const ctx = await browser.newContext({ httpCredentials: ADMIN });
+  await ctx.route('https://wa.me/**', (route) => route.fulfill({ body: 'whatsapp stub', contentType: 'text/plain' }));
+  const admin = await ctx.newPage();
+  await admin.goto('/admin');
+  const card = admin.locator('.bk', { hasText: photoRef });
+  const confirmPopup = admin.waitForEvent('popup');
+  await card.getByRole('button', { name: 'Confirm & message' }).click();
+  await (await confirmPopup).close();
+  await admin.getByRole('button', { name: /Upcoming/ }).click();
+  await card.getByRole('button', { name: /Collected back/ }).click();
+  await admin.getByRole('button', { name: /^Completed/ }).click();
+  await expect(card.locator('.badge')).toHaveText('completed');
+
+  const href = (await card.getByRole('link', { name: 'Say thanks & ask for photos' }).getAttribute('href'))!;
+  const message = new URL(href).searchParams.get('text')!;
+  expect(message).toContain('Hi Photo, thanks for hiring with Test Party Hire');
+  expect(message).toContain("we'd love to see them");
+  expect(message).toContain('happy for us to share them');
+  expect(message).toContain('https://g.page/r/test-review/review');
+  await ctx.close();
+});

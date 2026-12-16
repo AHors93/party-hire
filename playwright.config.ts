@@ -40,6 +40,7 @@ export default defineConfig({
       TELEGRAM_BOT_TOKEN: '', // never message your phone from tests
       TELEGRAM_CHAT_ID: '',
       PUBLIC_URL: '',
+      GOOGLE_REVIEW_URL: 'https://g.page/r/test-review/review',
     },
   },
 });

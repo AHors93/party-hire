@@ -60,6 +60,8 @@ const config = {
   bankDetails: process.env.BANK_DETAILS || '',
   // Where customers collect from – like bank details, only ever put in YOUR confirmation message
   collectionAddress: (process.env.COLLECTION_ADDRESS || '').trim(),
+  // Your Google Business Profile's "Ask for reviews" link, added to the thank-you message when set
+  googleReviewUrl: (process.env.GOOGLE_REVIEW_URL || '').trim(),
 
   // Admin + notifications
   adminPassword: process.env.ADMIN_PASSWORD || '',

@@ -174,6 +174,7 @@ export interface AdminBookingsResponse {
   businessName: string;
   bankDetails: string;
   collectionAddress: string;
+  reviewUrl: string;
   totals: Stock;
   blocks: BlockedDates[];
   peaks: PeakDates[];
