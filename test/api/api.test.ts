@@ -559,6 +559,11 @@ test('an uploaded photo shows in the homepage gallery, and removing it deletes t
   assert.ok(html.includes(`src="/photos/${photo.file}"`));
   assert.ok(html.includes('60th birthday &lt;b&gt;in Sale&lt;/b&gt;'), 'captions are escaped');
 
+  assert.equal((await admin('PATCH', `/admin/api/photos/${photo.id}`, { caption: 'Flower workshop' })).status, 200);
+  assert.ok((await (await call('GET', '/')).text()).includes('<figcaption>Flower workshop</figcaption>'), 'caption can be changed');
+  assert.equal((await call('PATCH', `/admin/api/photos/${photo.id}`, { caption: 'x' })).status, 401);
+  assert.equal((await admin('PATCH', '/admin/api/photos/nope', { caption: 'x' })).status, 404);
+
   const list = (await (await admin('GET', '/admin/api/bookings')).json()) as { photos: { id: string }[] };
   assert.ok(list.photos.some((p) => p.id === photo.id));
 

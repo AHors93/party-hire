@@ -48,6 +48,14 @@ export default class ListStore<T extends Listed> {
     return item;
   }
 
+  update(id: string, fields: Partial<Omit<T, 'id' | 'createdAt'>>): T | undefined {
+    const item = this.get(id);
+    if (!item) return undefined;
+    Object.assign(item, fields);
+    this.save();
+    return item;
+  }
+
   remove(id: string): boolean {
     const i = this.items.findIndex((x) => x.id === id);
     if (i === -1) return false;

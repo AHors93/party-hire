@@ -45,7 +45,8 @@
     .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
     .photo-grid figure { margin: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
     .photo-grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
-    .photo-grid figcaption { padding: 6px 8px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .photo-grid figcaption { padding: 6px 8px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .photo-grid .photo-btns { display: flex; gap: 6px; }
     .photo-grid .btn { padding: 4px 9px; font-size: 13px; }
     .review-form { display: grid; gap: 8px; margin-top: 12px; }
     .review-form input, .review-form textarea, .review-form select { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }

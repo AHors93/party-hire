@@ -243,7 +243,7 @@ function renderShowcase(): void {
   $('photos-list').innerHTML = data.photos.length
     ? data.photos.map((p) => `<figure>
         <img src="/photos/${encodeURIComponent(p.file)}" alt="${esc(p.caption)}" loading="lazy" />
-        <figcaption><span>${esc(p.caption) || '<span class="meta">No caption</span>'}</span><button class="btn btn-bad" data-remove-photo="${esc(p.id)}">Remove</button></figcaption>
+        <figcaption><span>${esc(p.caption) || '<span class="meta">No caption</span>'}</span><span class="photo-btns"><button class="btn btn-ghost" data-caption-photo="${esc(p.id)}">Edit caption</button><button class="btn btn-bad" data-remove-photo="${esc(p.id)}">Remove</button></span></figcaption>
       </figure>`).join('')
     : '<p class="meta">No photos yet. The gallery appears on your homepage once you add one.</p>';
   $('reviews-summary').textContent = `Reviews on your homepage (${data.reviews.length})`;
@@ -318,6 +318,17 @@ for (const [listId, attr, kind, question] of [
     await load();
   });
 }
+
+$('photos-list').addEventListener('click', async (e) => {
+  const id = (e.target as HTMLElement).closest<HTMLElement>('button')?.dataset.captionPhoto;
+  const photo = id && data.photos.find((p) => p.id === id);
+  if (!photo) return;
+  const caption = prompt('Caption shown under this photo (leave empty for none):', photo.caption);
+  if (caption === null) return;
+  const res = await fetch(`/admin/api/photos/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ caption }) });
+  if (!res.ok) { alert('That didn\'t work, please try again'); return; }
+  await load();
+});
 
 function render(): void {
   renderRanges();

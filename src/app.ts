@@ -495,6 +495,15 @@ app.post('/admin/api/photos', express.raw({ type: 'image/jpeg', limit: MAX_PHOTO
   res.json({ photo: photos.add({ file, caption: str(req.query.caption, 120) }) });
 });
 
+app.patch('/admin/api/photos/:id', (req, res) => {
+  const photo = photos.update(req.params.id, { caption: str((req.body || {}).caption, 120) });
+  if (!photo) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  res.json({ photo });
+});
+
 app.delete('/admin/api/photos/:id', (req, res) => {
   const p = photos.get(req.params.id);
   if (!p || !photos.remove(p.id)) {
