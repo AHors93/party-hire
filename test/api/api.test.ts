@@ -477,7 +477,7 @@ test('homepage has the business name and area in the page itself', async () => {
   assert.equal(r.status, 200);
   const html = await r.text();
   assert.match(html, /<title>Test Hire \| Table &amp; Chair Hire in Didsbury &amp; South Manchester<\/title>/);
-  assert.match(html, /<meta name="description" content="Party table and chair hire in Didsbury &amp; South Manchester\. Tables from £7\.50/);
+  assert.match(html, /<meta name="description" content="Table and chair hire for parties, workshops and events in Didsbury &amp; South Manchester\. Tables from £7\.50/);
   assert.match(html, /Party table &amp; chair hire in Didsbury &amp; South Manchester<\/p>/);
   assert.match(html, /Which areas do you cover\?/);
   assert.match(html, /deliver to Didsbury, Chorlton, Stockport/);

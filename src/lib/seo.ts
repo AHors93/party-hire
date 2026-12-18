@@ -24,13 +24,13 @@ function galleryHtml(photos: Photo[]): string {
   if (!photos.length) return '';
   const items = photos.slice(0, MAX_GALLERY).map((p) => `
           <figure class="shot">
-            <img src="/photos/${encodeURIComponent(p.file)}" alt="${esc(p.caption || 'Our tables and chairs set up for a party')}" loading="lazy" decoding="async" />
+            <img src="/photos/${encodeURIComponent(p.file)}" alt="${esc(p.caption || 'Our tables and chairs set up for an event')}" loading="lazy" decoding="async" />
             ${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ''}
           </figure>`).join('');
   return `<section class="section section-alt" id="gallery">
     <div class="container">
-      <h2 class="section-title">Real parties, real setups</h2>
-      <p class="section-lede">A few of the parties our tables and chairs have been to.</p>
+      <h2 class="section-title">Real events, real setups</h2>
+      <p class="section-lede">A few of the parties, workshops and events our tables and chairs have been to.</p>
       <div class="gallery">${items}
       </div>
     </div>
@@ -66,7 +66,7 @@ export function renderHome(template: string, cfg: SeoConfig, baseUrl: string, sh
       ? `${cfg.businessName} | Table & Chair Hire in ${area}`
       : `${cfg.businessName} – Table & Chair Hire, Book Online`;
   const description =
-    `Party table and chair hire${area ? ` in ${area}` : ''}. Tables from ${money(cfg.tablePrice)} and chairs from ${money(cfg.chairPrice)} a day, ` +
+    `Table and chair hire for parties, workshops and events${area ? ` in ${area}` : ''}. Tables from ${money(cfg.tablePrice)} and chairs from ${money(cfg.chairPrice)} a day, ` +
     `delivered and collected${cfg.maxDeliveryMiles > 0 && cfg.homePostcode ? ` within ${cfg.maxDeliveryMiles} miles` : ''}. Check availability and book online.`;
   const url = baseUrl + '/';
 
